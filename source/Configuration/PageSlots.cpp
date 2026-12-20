@@ -33,9 +33,11 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "../Interface.h"
 #include "../Memory.h"
 #include "../ParallelPrinter.h"
+#include "../Printer/PrinterDialogs.h"
 #include "../Registry.h"
 #include "../SerialComms.h"
 #include "../resource/resource.h"
+#include "../Language/Language.h"
 #include "../Uthernet2.h"
 #include "../Tfe/PCapBackend.h"
 #include "../Windows/Win32Frame.h"
@@ -172,38 +174,38 @@ INT_PTR CPageSlots::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, LPAR
 
 				if (cardInSlot == CT_Disk2)
 				{
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_FLOPPY_DISK_DRIVES, hWnd, CPageSlots::DlgProcDisk2);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_FLOPPY_DISK_DRIVES), hWnd, CPageSlots::DlgProcDisk2, 0);
 				}
 				else if (cardInSlot == CT_GenericHDD)
 				{
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_HARD_DISK_DRIVES, hWnd, CPageSlots::DlgProcHarddisk);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_HARD_DISK_DRIVES), hWnd, CPageSlots::DlgProcHarddisk, 0);
 				}
 				else if (cardInSlot == CT_Uthernet || cardInSlot == CT_Uthernet2)
 				{
 					m_PageConfigTfe.m_enableVirtualDnsCheckbox = (cardInSlot == CT_Uthernet2);
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_TFE_SETTINGS_DIALOG, hWnd, CPageConfigTfe::DlgProc);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_TFE_SETTINGS_DIALOG), hWnd, CPageConfigTfe::DlgProc, 0);
 					m_PropertySheetHelper.GetConfigNew().m_tfeInterface = m_PageConfigTfe.m_tfe_interface_name;
 					m_PropertySheetHelper.GetConfigNew().m_tfeVirtualDNS = m_PageConfigTfe.m_tfe_virtual_dns;
 				}
 				else if (cardInSlot == CT_SSC)
 				{
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_SSC, hWnd, CPageSlots::DlgProcSSC);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_SSC), hWnd, CPageSlots::DlgProcSSC, 0);
 				}
 				else if (cardInSlot == CT_GenericPrinter)
 				{
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_PRINTER, hWnd, CPageSlots::DlgProcPrinter);
+					Printer::ShowPrinterSettingsDialog(hWnd);
 				}
 				else if (cardInSlot == CT_MouseInterface)
 				{
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_MOUSECARD, hWnd, CPageSlots::DlgProcMouseCard);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_MOUSECARD), hWnd, CPageSlots::DlgProcMouseCard, 0);
 				}
 				else if (cardInSlot == CT_Saturn128K)
 				{
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_SATURN, hWnd, CPageSlots::DlgProcSaturn);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_SATURN), hWnd, CPageSlots::DlgProcSaturn, 0);
 				}
 				else if (cardInSlot == CT_MockingboardC || cardInSlot == CT_Phasor)
 				{
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_MOCKINGBOARD, hWnd, CPageSlots::DlgProcMockingboard);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_MOCKINGBOARD), hWnd, CPageSlots::DlgProcMockingboard, 0);
 				}
 			}
 			break;
@@ -217,7 +219,7 @@ INT_PTR CPageSlots::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, LPAR
 
 				if (cardInSlot == CT_RamWorksIII)
 				{
-					DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_RAMWORKS3, hWnd, CPageSlots::DlgProcRamWorks3);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_RAMWORKS3), hWnd, CPageSlots::DlgProcRamWorks3, 0);
 				}
 			}
 			break;
@@ -594,7 +596,7 @@ void CPageSlots::HandleFloppyDriveCombo(HWND hWnd, UINT driveSelected, UINT comb
 	Disk2InterfaceCard& card = m_PropertySheetHelper.GetConfigNew().m_disk2Card;
 
 	// Search from "select floppy drive"
-	uint32_t dwOpenDialogIndex = (uint32_t)SendDlgItemMessage(hWnd, comboSelected, CB_FINDSTRINGEXACT, -1, (LPARAM)&m_defaultDiskOptions[0]);
+	uint32_t dwOpenDialogIndex = (uint32_t)SendDlgItemMessageW(hWnd, comboSelected, CB_FINDSTRINGEXACT, -1, (LPARAM)Lang::TextOrAcpW(&m_defaultDiskOptions[0]).c_str());
 	uint32_t dwComboSelection = (uint32_t)SendDlgItemMessage(hWnd, comboSelected, CB_GETCURSEL, 0, 0);
 
 	SendDlgItemMessage(hWnd, comboSelected, CB_SETCURSEL, -1, 0);	// Set to "empty" item
@@ -845,7 +847,7 @@ void CPageSlots::HandleHDDCombo(HWND hWnd, UINT driveSelected, UINT comboSelecte
 	HarddiskInterfaceCard& card = m_PropertySheetHelper.GetConfigNew().m_harddiskCard;
 
 	// Search from "select hard drive"
-	uint32_t dwOpenDialogIndex = (uint32_t)SendDlgItemMessage(hWnd, comboSelected, CB_FINDSTRINGEXACT, -1, (LPARAM)&m_defaultHDDOptions[0]);
+	uint32_t dwOpenDialogIndex = (uint32_t)SendDlgItemMessageW(hWnd, comboSelected, CB_FINDSTRINGEXACT, -1, (LPARAM)Lang::TextOrAcpW(&m_defaultHDDOptions[0]).c_str());
 	uint32_t dwComboSelection = (uint32_t)SendDlgItemMessage(hWnd, comboSelected, CB_GETCURSEL, 0, 0);
 
 	SendDlgItemMessage(hWnd, comboSelected, CB_SETCURSEL, -1, 0);	// Set to "empty" item
@@ -1079,96 +1081,6 @@ void CPageSlots::ConfigResetSSC(UINT slot)
 }
 
 //===========================================================================
-
-INT_PTR CALLBACK CPageSlots::DlgProcPrinter(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam)
-{
-	// Switch from static func to our instance
-	return CPageSlots::ms_this->DlgProcPrinterInternal(hWnd, message, wparam, lparam);
-}
-
-INT_PTR CPageSlots::DlgProcPrinterInternal(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam)
-{
-	switch (message)
-	{
-	case WM_COMMAND:
-		switch (LOWORD(wparam))
-		{
-		case IDC_PRINTER_DUMP_FILENAME_BROWSE:
-			{
-				std::string strPrinterDumpLoc = m_PropertySheetHelper.BrowseToFile(hWnd, "Select printer dump file", REGVALUE_PRINTER_FILENAME, "Text files (*.txt)\0*.txt\0" "All Files\0*.*\0");
-				SendDlgItemMessage(hWnd, IDC_PRINTER_DUMP_FILENAME, WM_SETTEXT, 0, (LPARAM)strPrinterDumpLoc.c_str());
-			}
-			break;
-
-		case IDOK:
-			DlgPrinterOK(hWnd);
-			EndDialog(hWnd, 0);
-			break;
-
-		case IDCANCEL:
-			EndDialog(hWnd, 0);
-			break;
-
-		default:
-			return FALSE;
-		}
-		break;
-
-	case WM_CLOSE:
-		EndDialog(hWnd, 0);
-		break;
-
-	case WM_INITDIALOG:
-		{
-			ParallelPrinterCard& card = m_PropertySheetHelper.GetConfigNew().m_parallelPrinterCard;
-
-			CheckDlgButton(hWnd, IDC_DUMPTOPRINTER, card.GetDumpToPrinter() ? BST_CHECKED : BST_UNCHECKED);
-			CheckDlgButton(hWnd, IDC_PRINTER_CONVERT_ENCODING, card.GetConvertEncoding() ? BST_CHECKED : BST_UNCHECKED);
-			CheckDlgButton(hWnd, IDC_PRINTER_FILTER_UNPRINTABLE, card.GetFilterUnprintable() ? BST_CHECKED : BST_UNCHECKED);
-			CheckDlgButton(hWnd, IDC_PRINTER_APPEND, card.GetPrinterAppend() ? BST_CHECKED : BST_UNCHECKED);
-			SendDlgItemMessage(hWnd, IDC_SPIN_PRINTER_IDLE, UDM_SETRANGE, 0, MAKELONG(999, 0));
-			SendDlgItemMessage(hWnd, IDC_SPIN_PRINTER_IDLE, UDM_SETPOS, 0, MAKELONG(card.GetIdleLimit(), 0));
-			SendDlgItemMessage(hWnd, IDC_PRINTER_DUMP_FILENAME, WM_SETTEXT, 0, (LPARAM)card.GetFilename().c_str());
-
-			// Need to specify cmd-line switch: -printer-real to enable this control
-			EnableWindow(GetDlgItem(hWnd, IDC_DUMPTOPRINTER), card.GetEnableDumpToRealPrinter());
-		}
-		break;
-
-	default:
-		return FALSE;
-	}
-
-	return TRUE;
-}
-
-void CPageSlots::DlgPrinterOK(HWND hWnd)
-{
-	ParallelPrinterCard& card = m_PropertySheetHelper.GetConfigNew().m_parallelPrinterCard;
-
-	// Update printer dump filename
-	{
-		char szFilename[MAX_PATH];
-		memset(szFilename, 0, sizeof(szFilename));
-		*(USHORT*)szFilename = sizeof(szFilename);
-
-		LRESULT nLineLength = SendDlgItemMessage(hWnd, IDC_PRINTER_DUMP_FILENAME, EM_LINELENGTH, 0, 0);
-
-		SendDlgItemMessage(hWnd, IDC_PRINTER_DUMP_FILENAME, EM_GETLINE, 0, (LPARAM)szFilename);
-
-		nLineLength = nLineLength > sizeof(szFilename) - 1 ? sizeof(szFilename) - 1 : nLineLength;
-		szFilename[nLineLength] = 0x00;
-
-		card.SetFilename(szFilename);
-	}
-
-	card.SetDumpToPrinter(IsDlgButtonChecked(hWnd, IDC_DUMPTOPRINTER));
-	card.SetConvertEncoding(IsDlgButtonChecked(hWnd, IDC_PRINTER_CONVERT_ENCODING));
-	card.SetFilterUnprintable(IsDlgButtonChecked(hWnd, IDC_PRINTER_FILTER_UNPRINTABLE));
-	card.SetPrinterAppend(IsDlgButtonChecked(hWnd, IDC_PRINTER_APPEND));
-
-	card.SetIdleLimit((short)SendDlgItemMessage(hWnd, IDC_SPIN_PRINTER_IDLE, UDM_GETPOS, 0, 0));
-}
 
 void CPageSlots::ConfigResetPrinter(UINT slot)
 {

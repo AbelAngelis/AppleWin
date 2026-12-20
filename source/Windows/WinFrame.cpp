@@ -46,6 +46,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "Windows/DXSoundBuffer.h"
 #include "NTSC.h"
 #include "ParallelPrinter.h"
+#include "Printer/PrinterDialogs.h"
 #include "Pravets.h"
 #include "Registry.h"
 #include "SaveState.h"
@@ -59,6 +60,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "Debugger/Debug.h"
 #include "ProDOS_Utils.h"
 #include "../resource/resource.h"
+#include "../Language/Language.h"
 
 //#define ENABLE_MENU 0
 #define DEBUG_KEY_MESSAGES 0
@@ -227,6 +229,7 @@ void Win32Frame::CreateGdiObjects()
 	buttonbitmap[BTN_FULLSCR  ] = (HBITMAP)LOADBUTTONBITMAP("FULLSCR_BUTTON");
 	buttonbitmap[BTN_DEBUG    ] = (HBITMAP)LOADBUTTONBITMAP("DEBUG_BUTTON");
 	buttonbitmap[BTN_SETUP    ] = (HBITMAP)LOADBUTTONBITMAP("SETUP_BUTTON");
+	buttonbitmap[BTN_LANGUAGE ] = Lang::CreateLanguageButtonBitmap(40);	// flag of the UI language
 
 	//
 
@@ -1894,6 +1897,10 @@ LRESULT Win32Frame::WndProc(
 		Snapshot_LoadState();
 		break;
 
+	case WM_USER_PRINTJOB:		// Printer: confirm a finished print job
+		Printer::ProcessPendingJobs(window);
+		break;
+
 	case WM_USER_TCP_SERIAL:	// TCP serial events
 	{
 		WORD error = WSAGETSELECTERROR(lparam);
@@ -2137,6 +2144,20 @@ void Win32Frame::ProcessButtonClick(int button, bool bFromButtonUI /*=false*/)
       }
       break;
 
+    case BTN_LANGUAGE:
+      {
+		  // Menu with the languages, opening to the left of the button
+		  POINT pt = { buttonx, buttony + BTN_LANGUAGE * BUTTONCY };
+		  ClientToScreen(g_hFrameWindow, &pt);
+		  if (Lang::ShowLanguageMenu(g_hFrameWindow, pt.x, pt.y))
+		  {
+			  DeleteObject(buttonbitmap[BTN_LANGUAGE]);
+			  buttonbitmap[BTN_LANGUAGE] = Lang::CreateLanguageButtonBitmap(40);
+			  DrawButton((HDC)0, BTN_LANGUAGE);
+		  }
+      }
+      break;
+
   }
 
   if((g_nAppMode != MODE_DEBUG) && (g_nAppMode != MODE_PAUSED) && bAllowFadeIn)
@@ -2225,6 +2246,8 @@ void Win32Frame::ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive)
 		SoundCore_SetFade(FADE_IN);
 		return;
 	}
+
+	Lang::TranslateMenu(hmenu);
 
 	// Get the first shortcut menu in the menu template.
 	// This is the menu that TrackPopupMenu displays.
@@ -2952,7 +2975,11 @@ void Win32Frame::GetWidthHeight(int& nWidth, int& nHeight)
 	nWidth  = g_nViewportCX + VIEWPORTX*2
 						    + BUTTONCX
 						    + (GetSystemMetrics(SM_CXFIXEDFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER) + kWidthFix) * 2;
-	nHeight = g_nViewportCY + VIEWPORTY*2
+	// The button column (and the drive status below it) must fit, even at 1x
+	const int kStatusAreaHeight = 34;
+	const int nClientHeight = g_nViewportCY + VIEWPORTY*2;
+	const int nButtonsHeight = BUTTONY + BUTTONS*BUTTONCY + kStatusAreaHeight;
+	nHeight = (nClientHeight > nButtonsHeight ? nClientHeight : nButtonsHeight)
 						    + (GetSystemMetrics(SM_CYFIXEDFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER)) * 2	// NB. No SM_CYPADDEDBORDER
 						    + GetSystemMetrics(SM_CYCAPTION);
 

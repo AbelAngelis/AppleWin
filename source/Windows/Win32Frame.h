@@ -20,7 +20,7 @@ class Video;
 #define  BUTTONY     0
 #define  BUTTONCX    45
 #define  BUTTONCY    45
-#define  BUTTONS     8
+#define  BUTTONS     9
 
 
 class Win32Frame : public FrameBase

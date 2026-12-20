@@ -37,38 +37,38 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 void CPropertySheet::Init()
 {
-	PROPSHEETPAGE PropSheetPages[PG_NUM_SHEETS];
+	PROPSHEETPAGEW PropSheetPages[PG_NUM_SHEETS];
 
-	PropSheetPages[PG_CONFIG].dwSize = sizeof(PROPSHEETPAGE);
+	PropSheetPages[PG_CONFIG].dwSize = sizeof(PROPSHEETPAGEW);
 	PropSheetPages[PG_CONFIG].dwFlags = PSP_DEFAULT;
 	PropSheetPages[PG_CONFIG].hInstance = GetFrame().g_hInstance;
-	PropSheetPages[PG_CONFIG].pszTemplate = MAKEINTRESOURCE(IDD_PROPPAGE_CONFIG);
+	PropSheetPages[PG_CONFIG].pszTemplate = MAKEINTRESOURCEW(IDD_PROPPAGE_CONFIG);
 	PropSheetPages[PG_CONFIG].pfnDlgProc = CPageConfig::DlgProc;
 
-	PropSheetPages[PG_INPUT].dwSize = sizeof(PROPSHEETPAGE);
+	PropSheetPages[PG_INPUT].dwSize = sizeof(PROPSHEETPAGEW);
 	PropSheetPages[PG_INPUT].dwFlags = PSP_DEFAULT;
 	PropSheetPages[PG_INPUT].hInstance = GetFrame().g_hInstance;
-	PropSheetPages[PG_INPUT].pszTemplate = MAKEINTRESOURCE(IDD_PROPPAGE_INPUT);
+	PropSheetPages[PG_INPUT].pszTemplate = MAKEINTRESOURCEW(IDD_PROPPAGE_INPUT);
 	PropSheetPages[PG_INPUT].pfnDlgProc = CPageInput::DlgProc;
 
-	PropSheetPages[PG_SLOTS].dwSize = sizeof(PROPSHEETPAGE);
+	PropSheetPages[PG_SLOTS].dwSize = sizeof(PROPSHEETPAGEW);
 	PropSheetPages[PG_SLOTS].dwFlags = PSP_DEFAULT;
 	PropSheetPages[PG_SLOTS].hInstance = GetFrame().g_hInstance;
-	PropSheetPages[PG_SLOTS].pszTemplate = MAKEINTRESOURCE(IDD_PROPPAGE_SLOTS);
+	PropSheetPages[PG_SLOTS].pszTemplate = MAKEINTRESOURCEW(IDD_PROPPAGE_SLOTS);
 	PropSheetPages[PG_SLOTS].pfnDlgProc = CPageSlots::DlgProc;
 
-	PropSheetPages[PG_ADVANCED].dwSize = sizeof(PROPSHEETPAGE);
+	PropSheetPages[PG_ADVANCED].dwSize = sizeof(PROPSHEETPAGEW);
 	PropSheetPages[PG_ADVANCED].dwFlags = PSP_DEFAULT;
 	PropSheetPages[PG_ADVANCED].hInstance = GetFrame().g_hInstance;
-	PropSheetPages[PG_ADVANCED].pszTemplate = MAKEINTRESOURCE(IDD_PROPPAGE_ADVANCED);
+	PropSheetPages[PG_ADVANCED].pszTemplate = MAKEINTRESOURCEW(IDD_PROPPAGE_ADVANCED);
 	PropSheetPages[PG_ADVANCED].pfnDlgProc = CPageAdvanced::DlgProc;
 
-	PROPSHEETHEADER PropSheetHeader;
+	PROPSHEETHEADERW PropSheetHeader;
 
-	PropSheetHeader.dwSize = sizeof(PROPSHEETHEADER);
+	PropSheetHeader.dwSize = sizeof(PROPSHEETHEADERW);
 	PropSheetHeader.dwFlags = PSH_NOAPPLYNOW | /* PSH_NOCONTEXTHELP | */ PSH_PROPSHEETPAGE;
 	PropSheetHeader.hwndParent = GetFrame().g_hFrameWindow;
-	PropSheetHeader.pszCaption = "AppleWin Configuration";
+	PropSheetHeader.pszCaption = L"AppleWin Configuration";
 	PropSheetHeader.nPages = PG_NUM_SHEETS;
 	PropSheetHeader.nStartPage = m_PropertySheetHelper.GetLastPage();
 	PropSheetHeader.ppsp = PropSheetPages;
@@ -76,7 +76,7 @@ void CPropertySheet::Init()
 	m_PropertySheetHelper.ResetPageMask();
 	m_PropertySheetHelper.SaveCurrentConfig();
 
-	INT_PTR nRes = PropertySheet(&PropSheetHeader);	// Result: 0=Cancel, 1=OK
+	INT_PTR nRes = PropertySheetW(&PropSheetHeader);	// Result: 0=Cancel, 1=OK
 }
 
 uint32_t CPropertySheet::GetVolumeMax()

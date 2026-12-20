@@ -50,8 +50,6 @@ private:
 	INT_PTR DlgProcHarddiskInternal(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam);
 	static INT_PTR CALLBACK DlgProcSSC(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam);
 	INT_PTR DlgProcSSCInternal(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam);
-	static INT_PTR CALLBACK DlgProcPrinter(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam);
-	INT_PTR DlgProcPrinterInternal(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam);
 	static INT_PTR CALLBACK DlgProcMouseCard(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam);
 	INT_PTR DlgProcMouseCardInternal(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam);
 	static INT_PTR CALLBACK DlgProcSaturn(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam);
@@ -78,7 +76,6 @@ private:
 	void DlgDisk2OK(HWND hWnd);
 	void DlgHarddiskOK(HWND hWnd);
 	void DlgSSCOK(HWND hWnd);
-	void DlgPrinterOK(HWND hWnd);
 	void DlgMouseCardOK(HWND hWnd);
 	void DlgSaturnOK(HWND hWnd);
 	void DlgMockingboardOK(HWND hWnd);

@@ -106,6 +106,27 @@
     <ClCompile Include="source\ProDOS_Utils.cpp">
       <Filter>Source Files\Emulator</Filter>
     </ClCompile>
+    <ClCompile Include="source\Printer\EpsonPrinter.cpp">
+      <Filter>Source Files\Emulator</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Printer\PrintOutput.cpp">
+      <Filter>Source Files\Emulator</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Printer\PrintSettings.cpp">
+      <Filter>Source Files\Emulator</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Printer\PrinterDialogs.cpp">
+      <Filter>Source Files\Emulator</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Language\Language.cpp">
+      <Filter>Source Files\Emulator</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Language\LanguageTable.cpp">
+      <Filter>Source Files\Emulator</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Language\LanguageUI.cpp">
+      <Filter>Source Files\Emulator</Filter>
+    </ClCompile>
     <ClCompile Include="source\ParallelPrinter.cpp">
       <Filter>Source Files\Emulator</Filter>
     </ClCompile>
@@ -422,6 +443,27 @@
     </ClInclude>
     <ClInclude Include="source\Configuration\PageSlots.h">
       <Filter>Source Files\Configuration</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Printer\EpsonPrinter.h">
+      <Filter>Source Files\Emulator</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Printer\PrintOutput.h">
+      <Filter>Source Files\Emulator</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Printer\PrintSettings.h">
+      <Filter>Source Files\Emulator</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Printer\PrinterDialogs.h">
+      <Filter>Source Files\Emulator</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Language\Language.h">
+      <Filter>Source Files\Emulator</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Language\LanguageInternal.h">
+      <Filter>Source Files\Emulator</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Language\LanguageTable.h">
+      <Filter>Source Files\Emulator</Filter>
     </ClInclude>
     <ClInclude Include="source\ParallelPrinter.h">
       <Filter>Source Files\Emulator</Filter>

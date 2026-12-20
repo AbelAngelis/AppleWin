@@ -439,7 +439,7 @@ void CPageConfig::EnableTrackbar(HWND hWnd, bool enable)
 
 void CPageConfig::ui_tfe_settings_dialog(HWND hWnd)
 {
-	DialogBox(GetFrame().g_hInstance, (LPCTSTR)IDD_TFE_SETTINGS_DIALOG, hWnd, CPageConfigTfe::DlgProc);
+	DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_TFE_SETTINGS_DIALOG), hWnd, CPageConfigTfe::DlgProc, 0);
 }
 
 void CPageConfig::ResetToDefault()

@@ -1,0 +1,755 @@
+﻿/*
+AppleWin : An Apple //e emulator for Windows
+
+Copyright (C) 1994-1996, Michael O'Brien
+Copyright (C) 1999-2001, Oliver Schmidt
+Copyright (C) 2002-2005, Tom Charlesworth
+Copyright (C) 2006-2019, Tom Charlesworth, Michael Pohoreski, Nick Westgate
+
+AppleWin is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+AppleWin is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with AppleWin; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+*/
+
+/* Description: Printer settings dialog, help window and pre-print window
+ *
+ * Author: Various
+ *
+ */
+
+#include "StdAfx.h"
+
+#include "PrinterDialogs.h"
+
+#include "../StrFormat.h"
+
+#include "../Common.h"
+#include "../CardManager.h"
+#include "../Disk.h"
+#include "../Interface.h"
+#include "../../resource/resource.h"
+#include "../Language/Language.h"
+
+#include <deque>
+#include <shlobj.h>
+
+namespace Printer
+{
+
+//===========================================================================
+// Program name
+
+std::string GetCurrentProgramName()
+{
+	// Prefer the Disk II card in slot 6, then any other Disk II card
+	const UINT order[] = { SLOT6, SLOT5, SLOT4, SLOT3, SLOT2, SLOT7, SLOT1 };
+	for (UINT slot : order)
+	{
+		if (GetCardMgr().QuerySlot(slot) != CT_Disk2)
+			continue;
+		Disk2InterfaceCard& card = dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(slot));
+		const std::string& name = card.GetBaseName(DRIVE_1);
+		if (!name.empty())
+			return name;
+	}
+	return "AppleWin";
+}
+
+//===========================================================================
+// Helpers
+
+namespace
+{
+	std::string GetText(HWND hDlg, int id)
+	{
+		char buf[1024] = "";
+		GetDlgItemTextA(hDlg, id, buf, sizeof(buf));
+		return buf;
+	}
+
+	void SetCheck(HWND hDlg, int id, bool on)
+	{
+		CheckDlgButton(hDlg, id, on ? BST_CHECKED : BST_UNCHECKED);
+	}
+
+	bool GetCheck(HWND hDlg, int id)
+	{
+		return IsDlgButtonChecked(hDlg, id) == BST_CHECKED;
+	}
+
+	void Enable(HWND hDlg, int id, bool on)
+	{
+		EnableWindow(GetDlgItem(hDlg, id), on ? TRUE : FALSE);
+	}
+
+	// Texts shown to the user are UTF-8 (translated): always set them with the W functions
+	void SetTextUtf8(HWND hDlg, int id, const std::string& text)
+	{
+		SetDlgItemTextW(hDlg, id, Lang::Utf8ToWide(text).c_str());
+	}
+
+	void FillCombo(HWND hDlg, int id, const char* const* keys, int count, int sel)
+	{
+		SendDlgItemMessageW(hDlg, id, CB_RESETCONTENT, 0, 0);
+		for (int i = 0; i < count; i++)
+			SendDlgItemMessageW(hDlg, id, CB_ADDSTRING, 0, (LPARAM)Lang::TextW(keys[i]).c_str());
+		SendDlgItemMessageW(hDlg, id, CB_SETCURSEL, sel, 0);
+	}
+
+	void FillPaperCombo(HWND hDlg, int id, int sel)
+	{
+		const char* const keys[] = { "prt.paper.letter", "prt.paper.a4" };
+		FillCombo(hDlg, id, keys, 2, sel);
+	}
+
+	void FillStyleCombo(HWND hDlg, int id, int sel)
+	{
+		const char* const keys[] = { "prt.style.dot", "prt.style.font" };
+		FillCombo(hDlg, id, keys, 2, sel);
+	}
+
+	// Windows printers in the list: index 0 = the Windows default printer ("")
+	std::vector<std::string> g_printerNames;
+
+	void FillPrinterCombo(HWND hDlg, const std::string& selected)
+	{
+		g_printerNames.clear();
+		g_printerNames.push_back(std::string());
+		for (const std::string& name : GetInstalledPrinters())
+			g_printerNames.push_back(name);
+
+		int sel = 0;
+		if (!selected.empty())
+		{
+			for (size_t i = 1; i < g_printerNames.size(); i++)
+				if (_stricmp(g_printerNames[i].c_str(), selected.c_str()) == 0)
+					sel = (int)i;
+			if (sel == 0)
+			{
+				// Not installed now: keep it, so the setting is not lost
+				g_printerNames.push_back(selected);
+				sel = (int)g_printerNames.size() - 1;
+			}
+		}
+
+		HWND combo = GetDlgItem(hDlg, IDC_PRT_PRINTER);
+		SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+		const std::string def = GetDefaultPrinterName();
+		std::string first = Lang::Text("prt.printer.default");
+		if (!def.empty())
+			first += " (" + Lang::AcpToUtf8(def) + ")";
+		SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)Lang::Utf8ToWide(first).c_str());
+		for (size_t i = 1; i < g_printerNames.size(); i++)
+			SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)Lang::Utf8ToWide(Lang::AcpToUtf8(g_printerNames[i])).c_str());
+		SendMessageW(combo, CB_SETCURSEL, sel, 0);
+		Lang::FitComboDropWidth(combo);
+	}
+
+	std::string GetSelectedPrinter(HWND hDlg)
+	{
+		const LRESULT sel = SendDlgItemMessageW(hDlg, IDC_PRT_PRINTER, CB_GETCURSEL, 0, 0);
+		if (sel <= 0 || sel >= (LRESULT)g_printerNames.size())
+			return std::string();
+		return g_printerNames[sel];
+	}
+
+	int MessageBoxText(HWND hDlg, const char* key, UINT type)
+	{
+		return MessageBoxW(hDlg, Lang::TextW(key).c_str(), Lang::TextW("prt.title").c_str(), type);
+	}
+
+	int GetComboSel(HWND hDlg, int id)
+	{
+		const LRESULT r = SendDlgItemMessageA(hDlg, id, CB_GETCURSEL, 0, 0);
+		return r < 0 ? 0 : (int)r;
+	}
+
+	UINT GetUInt(HWND hDlg, int id, UINT def)
+	{
+		BOOL ok = FALSE;	// BOOL: required by GetDlgItemInt
+		const UINT v = GetDlgItemInt(hDlg, id, &ok, FALSE);
+		return ok ? v : def;
+	}
+}
+
+//===========================================================================
+// Settings dialog
+
+namespace
+{
+	struct SettingsDlgState
+	{
+		PrintSettings settings;
+		bool updating = false;
+		HFONT iconFont = NULL;		// Segoe MDL2 Assets: the copy button glyph
+		HWND tooltip = NULL;
+	};
+
+	// The example path (ANSI code page) and its folder, for the copy and open buttons
+	std::string g_examplePath;
+	std::string g_exampleFolder;
+
+	const UINT_PTR kCopiedTimer = 1;
+	const wchar_t kGlyphCopy[] = L"\xE8C8";
+	const wchar_t kGlyphDone[] = L"\xE73E";
+
+	void CopyToClipboard(HWND hDlg, const std::wstring& text)
+	{
+		if (!OpenClipboard(hDlg))
+			return;
+		EmptyClipboard();
+		const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+		HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+		if (mem)
+		{
+			memcpy(GlobalLock(mem), text.c_str(), bytes);
+			GlobalUnlock(mem);
+			if (!SetClipboardData(CF_UNICODETEXT, mem))
+				GlobalFree(mem);
+		}
+		CloseClipboard();
+	}
+
+	void SetupExampleButtons(HWND hDlg, SettingsDlgState* state)
+	{
+		HWND copy = GetDlgItem(hDlg, IDC_PRT_EXAMPLE_COPY);
+		LOGFONTW lf = {0};
+		HDC dc = GetDC(hDlg);
+		lf.lfHeight = -MulDiv(9, GetDeviceCaps(dc, LOGPIXELSY), 72);
+		ReleaseDC(hDlg, dc);
+		lf.lfCharSet = DEFAULT_CHARSET;
+		wcscpy_s(lf.lfFaceName, L"Segoe MDL2 Assets");
+		state->iconFont = CreateFontIndirectW(&lf);
+		if (state->iconFont)
+			SendMessageW(copy, WM_SETFONT, (WPARAM)state->iconFont, FALSE);
+		SetWindowTextW(copy, kGlyphCopy);
+
+		state->tooltip = CreateWindowExW(0, TOOLTIPS_CLASSW, NULL, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+			CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, hDlg, NULL, NULL, NULL);
+		if (state->tooltip)
+		{
+			static std::wstring tipText;
+			tipText = Lang::TextW("prt.tip.copy");
+			TTTOOLINFOW ti = {0};
+			ti.cbSize = sizeof(ti);
+			ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+			ti.hwnd = hDlg;
+			ti.uId = (UINT_PTR)copy;
+			ti.lpszText = (LPWSTR)tipText.c_str();
+			SendMessageW(state->tooltip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+		}
+	}
+
+	void UpdateCopyTooltip(HWND hDlg, SettingsDlgState* state)
+	{
+		if (!state->tooltip)
+			return;
+		static std::wstring tipText;
+		tipText = Lang::TextW("prt.tip.copy");
+		TTTOOLINFOW ti = {0};
+		ti.cbSize = sizeof(ti);
+		ti.uFlags = TTF_IDISHWND;
+		ti.hwnd = hDlg;
+		ti.uId = (UINT_PTR)GetDlgItem(hDlg, IDC_PRT_EXAMPLE_COPY);
+		ti.lpszText = (LPWSTR)tipText.c_str();
+		SendMessageW(state->tooltip, TTM_UPDATETIPTEXTW, 0, (LPARAM)&ti);
+	}
+
+	void SettingsToDialog(HWND hDlg, const PrintSettings& s)
+	{
+		CheckRadioButton(hDlg, IDC_PRT_DEST_WIN, IDC_PRT_DEST_BOTH, IDC_PRT_DEST_WIN + s.destination);
+		SetCheck(hDlg, IDC_PRT_ASK, s.askBeforePrint);
+		SetCheck(hDlg, IDC_PRT_WINDLG, s.showWindowsPrintDialog);
+		FillPrinterCombo(hDlg, s.printerName);
+
+		CheckRadioButton(hDlg, IDC_PRT_PAPER_FIXED, IDC_PRT_PAPER_LAST, s.paperMode == CHOICE_LAST ? IDC_PRT_PAPER_LAST : IDC_PRT_PAPER_FIXED);
+		FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, s.paperDefault);
+		CheckRadioButton(hDlg, IDC_PRT_STYLE_FIXED, IDC_PRT_STYLE_LAST, s.styleMode == CHOICE_LAST ? IDC_PRT_STYLE_LAST : IDC_PRT_STYLE_FIXED);
+		FillStyleCombo(hDlg, IDC_PRT_STYLE_DEFAULT, s.styleDefault);
+
+		SetCheck(hDlg, IDC_PRT_8BIT, s.eightBit);
+		SendDlgItemMessageA(hDlg, IDC_PRT_IDLE_SPIN, UDM_SETRANGE, 0, MAKELONG(999, 1));
+		SetDlgItemInt(hDlg, IDC_PRT_IDLE, s.idleSeconds, FALSE);
+
+		SetDlgItemTextA(hDlg, IDC_PRT_FOLDER, s.folder.c_str());
+		SetCheck(hDlg, IDC_PRT_SUBFOLDER, s.subfolderPerProgram);
+		SetCheck(hDlg, IDC_PRT_FMT_PDF, s.formatPDF);
+		SetCheck(hDlg, IDC_PRT_FMT_PRN, s.formatPRN);
+		SetCheck(hDlg, IDC_PRT_FMT_TXT, s.formatTXT);
+		SetCheck(hDlg, IDC_PRT_PDF_PAGES, s.pdfPagePerFile);
+		SetCheck(hDlg, IDC_PRT_OPEN_AFTER, s.openFolderAfter);
+
+		SetCheck(hDlg, IDC_PRT_RAW, s.rawToPrinter);
+		SetCheck(hDlg, IDC_PRT_APPEND, s.appendSingleFile);
+		SetCheck(hDlg, IDC_PRT_FILTER, s.filterUnprintable);
+		SetCheck(hDlg, IDC_PRT_PRAVETS, s.convertEncoding);
+
+		CheckRadioButton(hDlg, IDC_PRT_NAME_APP, IDC_PRT_NAME_BOTH, IDC_PRT_NAME_APP + s.nameMode);
+		SetDlgItemTextA(hDlg, IDC_PRT_TYPEDNAME, s.typedName.c_str());
+
+		CheckRadioButton(hDlg, IDC_PRT_AFFIX_NONE, IDC_PRT_AFFIX_SUFFIX, IDC_PRT_AFFIX_NONE + s.affixMode);
+		SetCheck(hDlg, IDC_PRT_AFFIX_DATE, s.affixDate);
+		SetCheck(hDlg, IDC_PRT_AFFIX_TEXT, s.affixText);
+		SetDlgItemTextA(hDlg, IDC_PRT_AFFIX_TEXTVAL, s.affixTextValue.c_str());
+		SetCheck(hDlg, IDC_PRT_AFFIX_SEQ, s.affixSeq);
+		SetDlgItemInt(hDlg, IDC_PRT_SEQ_START, s.seqStart, FALSE);
+		SendDlgItemMessageA(hDlg, IDC_PRT_SEQ_DIGITS_SPIN, UDM_SETRANGE, 0, MAKELONG(9, 1));
+		SetDlgItemInt(hDlg, IDC_PRT_SEQ_DIGITS, s.seqDigits, FALSE);
+		SetDlgItemTextA(hDlg, IDC_PRT_SEPARATOR, s.separator.c_str());
+	}
+
+	void DialogToSettings(HWND hDlg, PrintSettings& s)
+	{
+		s.destination = GetCheck(hDlg, IDC_PRT_DEST_WIN) ? DEST_WINDOWS : (GetCheck(hDlg, IDC_PRT_DEST_BOTH) ? DEST_BOTH : DEST_FILES);
+		s.askBeforePrint = GetCheck(hDlg, IDC_PRT_ASK);
+		s.showWindowsPrintDialog = GetCheck(hDlg, IDC_PRT_WINDLG);
+		s.printerName = GetSelectedPrinter(hDlg);
+
+		s.paperMode = GetCheck(hDlg, IDC_PRT_PAPER_LAST) ? CHOICE_LAST : CHOICE_FIXED;
+		s.paperDefault = GetComboSel(hDlg, IDC_PRT_PAPER_DEFAULT);
+		s.styleMode = GetCheck(hDlg, IDC_PRT_STYLE_LAST) ? CHOICE_LAST : CHOICE_FIXED;
+		s.styleDefault = GetComboSel(hDlg, IDC_PRT_STYLE_DEFAULT);
+
+		s.eightBit = GetCheck(hDlg, IDC_PRT_8BIT);
+		UINT idle = GetUInt(hDlg, IDC_PRT_IDLE, s.idleSeconds);
+		s.idleSeconds = idle < 1 ? 1 : (idle > 999 ? 999 : idle);
+
+		s.folder = GetText(hDlg, IDC_PRT_FOLDER);
+		s.subfolderPerProgram = GetCheck(hDlg, IDC_PRT_SUBFOLDER);
+		s.formatPDF = GetCheck(hDlg, IDC_PRT_FMT_PDF);
+		s.formatPRN = GetCheck(hDlg, IDC_PRT_FMT_PRN);
+		s.formatTXT = GetCheck(hDlg, IDC_PRT_FMT_TXT);
+		s.pdfPagePerFile = GetCheck(hDlg, IDC_PRT_PDF_PAGES);
+		s.openFolderAfter = GetCheck(hDlg, IDC_PRT_OPEN_AFTER);
+
+		s.rawToPrinter = GetCheck(hDlg, IDC_PRT_RAW);
+		s.appendSingleFile = GetCheck(hDlg, IDC_PRT_APPEND);
+		s.filterUnprintable = GetCheck(hDlg, IDC_PRT_FILTER);
+		s.convertEncoding = GetCheck(hDlg, IDC_PRT_PRAVETS);
+
+		s.nameMode = GetCheck(hDlg, IDC_PRT_NAME_TYPED) ? NAME_TYPED : (GetCheck(hDlg, IDC_PRT_NAME_BOTH) ? NAME_APP_TYPED : NAME_APP);
+		s.typedName = GetText(hDlg, IDC_PRT_TYPEDNAME);
+
+		s.affixMode = GetCheck(hDlg, IDC_PRT_AFFIX_PREFIX) ? AFFIX_PREFIX : (GetCheck(hDlg, IDC_PRT_AFFIX_SUFFIX) ? AFFIX_SUFFIX : AFFIX_NONE);
+		s.affixDate = GetCheck(hDlg, IDC_PRT_AFFIX_DATE);
+		s.affixText = GetCheck(hDlg, IDC_PRT_AFFIX_TEXT);
+		s.affixTextValue = GetText(hDlg, IDC_PRT_AFFIX_TEXTVAL);
+		s.affixSeq = GetCheck(hDlg, IDC_PRT_AFFIX_SEQ);
+		s.seqStart = GetUInt(hDlg, IDC_PRT_SEQ_START, s.seqStart);
+		UINT digits = GetUInt(hDlg, IDC_PRT_SEQ_DIGITS, s.seqDigits);
+		s.seqDigits = digits < 1 ? 1 : (digits > 9 ? 9 : digits);
+		s.separator = GetText(hDlg, IDC_PRT_SEPARATOR);
+	}
+
+	void UpdateDialogState(HWND hDlg)
+	{
+		PrintSettings s;
+		DialogToSettings(hDlg, s);
+
+		const bool files = s.destination != DEST_WINDOWS;
+		const int fileCtrls[] = { IDC_PRT_FOLDER, IDC_PRT_FOLDER_BROWSE, IDC_PRT_SUBFOLDER, IDC_PRT_FMT_PDF, IDC_PRT_FMT_PRN, IDC_PRT_FMT_TXT };
+		for (int id : fileCtrls)
+			Enable(hDlg, id, files);
+		Enable(hDlg, IDC_PRT_PDF_PAGES, files && s.formatPDF);
+		Enable(hDlg, IDC_PRT_WINDLG, s.destination != DEST_FILES);
+		Enable(hDlg, IDC_PRT_PRINTER, s.destination != DEST_FILES);
+		Enable(hDlg, IDC_PRT_RAW, s.destination != DEST_FILES);
+		Enable(hDlg, IDC_PRT_APPEND, files && (s.formatPRN || s.formatTXT));
+		Enable(hDlg, IDC_PRT_FILTER, files && s.formatTXT);
+
+		Enable(hDlg, IDC_PRT_PAPER_DEFAULT, s.paperMode == CHOICE_FIXED);
+		Enable(hDlg, IDC_PRT_STYLE_DEFAULT, s.styleMode == CHOICE_FIXED);
+		Enable(hDlg, IDC_PRT_TYPEDNAME, s.nameMode != NAME_APP);
+
+		const bool affix = s.affixMode != AFFIX_NONE;
+		Enable(hDlg, IDC_PRT_AFFIX_DATE, affix);
+		Enable(hDlg, IDC_PRT_AFFIX_TEXT, affix);
+		Enable(hDlg, IDC_PRT_AFFIX_SEQ, affix);
+		Enable(hDlg, IDC_PRT_AFFIX_TEXTVAL, affix && s.affixText);
+		Enable(hDlg, IDC_PRT_SEQ_START, affix && s.affixSeq);
+		Enable(hDlg, IDC_PRT_SEQ_DIGITS, affix && s.affixSeq);
+		Enable(hDlg, IDC_PRT_SEQ_DIGITS_SPIN, affix && s.affixSeq);
+
+		// Example of the resulting file, on one line
+		std::string exampleText;
+		g_examplePath.clear();
+		g_exampleFolder.clear();
+		if (!files)
+		{
+			exampleText = Lang::Text("prt.ex.winonly1") + " " + Lang::Text("prt.ex.winonly2");
+		}
+		else
+		{
+			SYSTEMTIME st;
+			GetLocalTime(&st);
+			const std::string prog = GetCurrentProgramName();
+			const std::vector<OutputTarget> targets = GetOutputTargets(s, prog);
+			if (targets.empty())
+			{
+				exampleText = Lang::Text("prt.ex.noformat");
+			}
+			else
+			{
+				const long long seq = (s.affixSeq && affix) ? (long long)s.seqStart : -1;
+				g_exampleFolder = targets[0].folder;
+				g_examplePath = targets[0].folder + "\\" + BuildFileName(s, prog, s.typedName, st, seq) + "." + targets[0].ext;
+				exampleText = Lang::AcpToUtf8(g_examplePath);	// paths are in the ANSI code page
+			}
+		}
+		SetTextUtf8(hDlg, IDC_PRT_EXAMPLE, exampleText);
+		const bool havePath = !g_examplePath.empty();
+		Enable(hDlg, IDC_PRT_EXAMPLE_COPY, havePath);
+		Enable(hDlg, IDC_PRT_EXAMPLE_OPEN, havePath);
+		Enable(hDlg, IDC_PRT_OPEN_AFTER, havePath);
+	}
+
+	//-----------------------------------------------------------------------
+	// Help texts (one per group; the Ajuda button shows all of them)
+
+	struct HelpTopic
+	{
+		int buttonId;
+		const char* key;	// translated text: see Language/LanguageTable.cpp
+	};
+
+	const HelpTopic g_helpTopics[] =
+	{
+		{ IDC_PRT_HELP_DEST,	"prt.help.dest" },
+		{ IDC_PRT_HELP_ASK,		"prt.help.ask" },
+		{ IDC_PRT_HELP_PAPER,	"prt.help.paper" },
+		{ IDC_PRT_HELP_STYLE,	"prt.help.style" },
+		{ IDC_PRT_HELP_ADV,		"prt.help.adv" },
+		{ IDC_PRT_HELP_COMPAT,	"prt.help.compat" },
+		{ IDC_PRT_HELP_FILES,	"prt.help.files" },
+		{ IDC_PRT_HELP_NAME,	"prt.help.name" },
+		{ IDC_PRT_HELP_AFFIX,	"prt.help.affix" },
+	};
+
+	INT_PTR CALLBACK HelpDlgProc(HWND hDlg, UINT message, WPARAM wparam, LPARAM lparam)
+	{
+		switch (message)
+		{
+		case WM_INITDIALOG:
+			SetDlgItemTextW(hDlg, IDC_PRT_HELP_TEXT, (const wchar_t*)lparam);
+			SetFocus(GetDlgItem(hDlg, IDOK));
+			return FALSE;
+		case WM_COMMAND:
+			if (LOWORD(wparam) == IDOK || LOWORD(wparam) == IDCANCEL)
+			{
+				EndDialog(hDlg, IDOK);
+				return TRUE;
+			}
+			return FALSE;
+		case WM_CLOSE:
+			EndDialog(hDlg, IDOK);
+			return TRUE;
+		}
+		return FALSE;
+	}
+
+	// Shows the help of one group (buttonId), or of all groups (IDC_PRT_HELP)
+	bool ShowHelp(HWND hDlg, int buttonId)
+	{
+		std::string text;
+		for (const HelpTopic& t : g_helpTopics)
+		{
+			if (buttonId == IDC_PRT_HELP)
+			{
+				if (!text.empty()) text += "\r\n\r\n";
+				text += Lang::Text(t.key);
+			}
+			else if (buttonId == t.buttonId)
+			{
+				text = Lang::Text(t.key);
+			}
+		}
+		if (text.empty())
+			return false;
+		const std::wstring wideText = Lang::Utf8ToWide(text);
+		DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_PRINTER_HELP), hDlg, HelpDlgProc, (LPARAM)wideText.c_str());
+		return true;
+	}
+
+	int CALLBACK BrowseCallback(HWND hwnd, UINT msg, LPARAM, LPARAM lpData)
+	{
+		if (msg == BFFM_INITIALIZED && lpData)
+			SendMessageW(hwnd, BFFM_SETSELECTIONW, TRUE, lpData);
+		return 0;
+	}
+
+	void BrowseFolder(HWND hDlg)
+	{
+		const std::wstring current = Lang::Utf8ToWide(Lang::AcpToUtf8(GetText(hDlg, IDC_PRT_FOLDER)));
+		const std::wstring title = Lang::TextW("prt.browse");
+		BROWSEINFOW bi = {0};
+		bi.hwndOwner = hDlg;
+		bi.lpszTitle = title.c_str();
+		bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+		bi.lpfn = BrowseCallback;
+		bi.lParam = (LPARAM)current.c_str();
+		LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
+		if (pidl)
+		{
+			wchar_t path[MAX_PATH];
+			if (SHGetPathFromIDListW(pidl, path))
+				SetDlgItemTextW(hDlg, IDC_PRT_FOLDER, path);
+			CoTaskMemFree(pidl);
+		}
+	}
+
+	INT_PTR CALLBACK SettingsDlgProc(HWND hDlg, UINT message, WPARAM wparam, LPARAM lparam)
+	{
+		SettingsDlgState* state = (SettingsDlgState*)GetWindowLongPtr(hDlg, DWLP_USER);
+
+		switch (message)
+		{
+		case WM_INITDIALOG:
+			state = (SettingsDlgState*)lparam;
+			SetWindowLongPtr(hDlg, DWLP_USER, (LONG_PTR)state);
+			state->updating = true;
+			SendDlgItemMessageA(hDlg, IDC_PRT_SEPARATOR, EM_LIMITTEXT, 1, 0);
+			SendDlgItemMessageA(hDlg, IDC_PRT_SEQ_DIGITS, EM_LIMITTEXT, 1, 0);
+			SendDlgItemMessageA(hDlg, IDC_PRT_SEQ_START, EM_LIMITTEXT, 9, 0);
+			SettingsToDialog(hDlg, state->settings);
+			SetupExampleButtons(hDlg, state);
+			state->updating = false;
+			UpdateDialogState(hDlg);
+			return TRUE;
+
+		case WM_TIMER:
+			if (wparam == kCopiedTimer)
+			{
+				KillTimer(hDlg, kCopiedTimer);
+				SetDlgItemTextW(hDlg, IDC_PRT_EXAMPLE_COPY, kGlyphCopy);
+				return TRUE;
+			}
+			break;
+
+		case WM_DESTROY:
+			if (state)
+			{
+				KillTimer(hDlg, kCopiedTimer);
+				if (state->tooltip)
+					DestroyWindow(state->tooltip);
+				state->tooltip = NULL;
+				if (state->iconFont)
+					DeleteObject(state->iconFont);
+				state->iconFont = NULL;
+			}
+			break;
+
+		case WM_COMMAND:
+			switch (LOWORD(wparam))
+			{
+			case IDOK:
+				{
+					PrintSettings s = state->settings;
+					DialogToSettings(hDlg, s);
+					if (s.destination != DEST_WINDOWS)
+					{
+						if (!s.formatPDF && !s.formatPRN && !s.formatTXT)
+						{
+							MessageBoxText(hDlg, "prt.msg.noformat", MB_ICONWARNING | MB_OK);
+							return TRUE;
+						}
+						if (s.folder.empty())
+						{
+							MessageBoxText(hDlg, "prt.msg.nofolder", MB_ICONWARNING | MB_OK);
+							return TRUE;
+						}
+					}
+					GetPrintSettings() = s;
+					s.Save();
+					EndDialog(hDlg, IDOK);
+				}
+				return TRUE;
+
+			case IDCANCEL:
+				EndDialog(hDlg, IDCANCEL);
+				return TRUE;
+
+			case IDC_PRT_DEFAULTS:
+				if (MessageBoxText(hDlg, "prt.msg.defaults", MB_ICONQUESTION | MB_YESNO) == IDYES)
+				{
+					PrintSettings def;
+					state->updating = true;
+					SettingsToDialog(hDlg, def);
+					state->updating = false;
+					UpdateDialogState(hDlg);
+				}
+				return TRUE;
+
+			case IDC_PRT_FOLDER_BROWSE:
+				BrowseFolder(hDlg);
+				UpdateDialogState(hDlg);
+				return TRUE;
+
+			case IDC_PRT_EXAMPLE_COPY:
+				if (!g_examplePath.empty())
+				{
+					CopyToClipboard(hDlg, Lang::Utf8ToWide(Lang::AcpToUtf8(g_examplePath)));
+					SetDlgItemTextW(hDlg, IDC_PRT_EXAMPLE_COPY, kGlyphDone);	// shows a check mark for a moment
+					SetTimer(hDlg, kCopiedTimer, 1500, NULL);
+				}
+				return TRUE;
+
+			case IDC_PRT_EXAMPLE_OPEN:
+				if (!g_exampleFolder.empty())
+					OpenFolderInExplorer(g_exampleFolder);
+				return TRUE;
+
+			default:
+				if (HIWORD(wparam) == BN_CLICKED && ShowHelp(hDlg, LOWORD(wparam)))
+					return TRUE;
+				if (state && !state->updating &&
+					(HIWORD(wparam) == BN_CLICKED || HIWORD(wparam) == EN_CHANGE || HIWORD(wparam) == CBN_SELCHANGE))
+				{
+					UpdateDialogState(hDlg);
+				}
+				return FALSE;
+			}
+
+		case WM_CLOSE:
+			EndDialog(hDlg, IDCANCEL);
+			return TRUE;
+
+		default:
+			if (message != 0 && message == Lang::GetLanguageChangedMessage() && state)
+			{
+				// The static texts were translated already; refresh the lists and the example
+				state->updating = true;
+				FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, GetComboSel(hDlg, IDC_PRT_PAPER_DEFAULT));
+				FillStyleCombo(hDlg, IDC_PRT_STYLE_DEFAULT, GetComboSel(hDlg, IDC_PRT_STYLE_DEFAULT));
+				FillPrinterCombo(hDlg, GetSelectedPrinter(hDlg));
+				state->updating = false;
+				UpdateCopyTooltip(hDlg, state);
+				UpdateDialogState(hDlg);
+				return TRUE;
+			}
+			break;
+		}
+		return FALSE;
+	}
+}
+
+void ShowPrinterSettingsDialog(HWND parent)
+{
+	SettingsDlgState state;
+	state.settings = GetPrintSettings();
+	DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_PRINTER), parent, SettingsDlgProc, (LPARAM)&state);
+}
+
+//===========================================================================
+// Pre-print window
+
+namespace
+{
+	std::deque<PrintJob*> g_pendingJobs;
+	bool g_processingPending = false;
+
+	INT_PTR CALLBACK JobDlgProc(HWND hDlg, UINT message, WPARAM wparam, LPARAM lparam)
+	{
+		PrintJob* job = (PrintJob*)GetWindowLongPtr(hDlg, DWLP_USER);
+
+		switch (message)
+		{
+		case WM_INITDIALOG:
+			{
+				job = (PrintJob*)lparam;
+				SetWindowLongPtr(hDlg, DWLP_USER, (LONG_PTR)job);
+				const std::string info = StrFormat(Lang::Text("prt.job.info").c_str(),
+					Lang::AcpToUtf8(job->programName).c_str(), (unsigned)job->data.size());
+				SetTextUtf8(hDlg, IDC_PRT_JOB_INFO, info);
+				SetDlgItemTextA(hDlg, IDC_PRT_JOB_NAME, job->typedName.c_str());
+				Enable(hDlg, IDC_PRT_JOB_NAME, job->settings.nameMode != NAME_APP);
+				FillPaperCombo(hDlg, IDC_PRT_JOB_PAPER, job->paper);
+				FillStyleCombo(hDlg, IDC_PRT_JOB_STYLE, job->style);
+				SetForegroundWindow(hDlg);
+			}
+			return TRUE;
+
+		case WM_COMMAND:
+			switch (LOWORD(wparam))
+			{
+			case IDOK:
+				job->typedName = GetText(hDlg, IDC_PRT_JOB_NAME);
+				job->paper = (PaperType)GetComboSel(hDlg, IDC_PRT_JOB_PAPER);
+				job->style = (TextStyle)GetComboSel(hDlg, IDC_PRT_JOB_STYLE);
+				EndDialog(hDlg, IDOK);
+				return TRUE;
+			case IDCANCEL:
+				EndDialog(hDlg, IDCANCEL);
+				return TRUE;
+			}
+			return FALSE;
+
+		case WM_CLOSE:
+			EndDialog(hDlg, IDCANCEL);
+			return TRUE;
+		}
+		return FALSE;
+	}
+
+	// The last paper/style chosen is remembered (used when the mode is "last used")
+	void RememberChoices(const PrintJob& job)
+	{
+		PrintSettings& s = GetPrintSettings();
+		if (s.paperLast != job.paper || s.styleLast != job.style)
+		{
+			s.paperLast = job.paper;
+			s.styleLast = job.style;
+			s.Save();
+		}
+	}
+}
+
+void OnJobFinished(PrintJob* job)
+{
+	if (!job->settings.askBeforePrint)
+	{
+		RememberChoices(*job);
+		SpoolerSubmit(job);
+		return;
+	}
+
+	g_pendingJobs.push_back(job);
+	PostMessage(GetFrame().g_hFrameWindow, WM_USER_PRINTJOB, 0, 0);
+}
+
+void ProcessPendingJobs(HWND hFrame)
+{
+	if (g_processingPending)
+		return;	// re-entrancy guard (a message posted while the window is open)
+	g_processingPending = true;
+
+	while (!g_pendingJobs.empty())
+	{
+		PrintJob* job = g_pendingJobs.front();
+		g_pendingJobs.pop_front();
+
+		const INT_PTR res = DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_PRINTER_JOB), hFrame, JobDlgProc, (LPARAM)job);
+		if (res == IDOK)
+		{
+			RememberChoices(*job);
+			SpoolerSubmit(job);
+		}
+		else
+		{
+			delete job;
+		}
+	}
+
+	g_processingPending = false;
+}
+
+}	// namespace Printer

@@ -25,6 +25,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 #include "PropertySheet.h"
 #include "PropertySheetHelper.h"
+#include "../Language/Language.h"
 
 #include "../Windows/AppleWin.h"	// g_nAppMode, g_uScrollLockToggle, sg_PropertySheet
 #include "../CardManager.h"
@@ -90,9 +91,10 @@ void CPropertySheetHelper::FillComboBox(HWND window, int controlid, LPCTSTR choi
 	SendMessage(combowindow, CB_RESETCONTENT, 0, 0);
 	while (choices && *choices)
 	{
-		SendMessage(combowindow, CB_ADDSTRING, 0, (LPARAM)(LPCTSTR)choices);
+		SendMessageW(combowindow, CB_ADDSTRING, 0, (LPARAM)Lang::TextOrAcpW(choices).c_str());	// translated (UI language)
 		choices += strlen(choices)+1;
 	}
+	Lang::FitComboDropWidth(combowindow);
 
 	if (SendMessage(combowindow, CB_SETCURSEL, currentchoice, 0) == CB_ERR && currentchoice != -1)
 	{

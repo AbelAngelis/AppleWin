@@ -57,6 +57,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 #include "Configuration/About.h"
 #include "Configuration/PropertySheet.h"
+#include "Language/Language.h"
 
 //=================================================
 
@@ -628,6 +629,7 @@ static void OneTimeInitialization(HINSTANCE passinstance)
 #endif
 
 	GetFrame().g_hInstance = passinstance;
+	Lang::Initialize(passinstance);	// UI language: must be before any dialog
 	GdiSetBatchLimit(512);
 	LogFileOutput("Init: GdiSetBatchLimit()\n");
 

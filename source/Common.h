@@ -44,6 +44,7 @@ enum AppMode_e
 #define  BTN_FULLSCR       5
 #define  BTN_DEBUG         6
 #define  BTN_SETUP         7
+#define  BTN_LANGUAGE      8
 
 // TODO: Move to StringTable.h
 #define	TITLE_APPLE_2			"Apple II Emulator"
@@ -160,6 +161,7 @@ enum AppMode_e
 #define WM_USER_BOOT		WM_USER+7
 #define WM_USER_FULLSCREEN	WM_USER+8
 #define VK_SNAPSHOT_TEXT	WM_USER+9 // PrintScreen+Ctrl
+#define WM_USER_PRINTJOB	WM_USER+10 // printer: a print job is waiting for confirmation
 
 #ifdef _WIN32
 #define PATH_SEPARATOR '\\'
