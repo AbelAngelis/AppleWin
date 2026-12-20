@@ -75,6 +75,9 @@
 #define IDD_RAMWORKS3                   172
 #define IDD_PRINTER_JOB                 173
 #define IDD_PRINTER_HELP                176
+#define IDD_PRINTER_PAGE_PAPER          177
+#define IDD_PRINTER_PAGE_STYLE          178
+#define IDD_WINPRINTER                  179
 #define IDC_PRT_DEST_WIN                1130
 #define IDC_PRT_DEST_FILES              1131
 #define IDC_PRT_DEST_BOTH               1132
@@ -136,6 +139,7 @@
 #define IDC_PRT_EXAMPLE_OPEN            1189
 #define IDC_PRT_OPEN_AFTER              1190
 #define IDC_PRT_PRINTER                 1191
+#define IDC_PRT_TABS                    1192
 #define IDD_SATURN                      174
 #define IDD_MOCKINGBOARD                175
 #define IDC_KEYB_BUFFER_ENABLE          1005
@@ -145,6 +149,11 @@
 #define IDC_MASTER_VOLUME_T             1009
 #define IDC_SLIDER_MASTER_VOLUME        1010
 #define IDC_SAVESTATE_BROWSE            1011
+#define IDC_SAVESTATE_FOLDER            1193
+#define IDC_SAVESTATE_FOLDER_BROWSE     1194
+#define IDC_SAVESTATE_NAMEMODE          1195
+#define IDC_SAVESTATE_TYPEDNAME         1196
+#define IDC_SAVESTATE_NUMBERING         1197
 #define IDC_MONOCOLOR                   1012
 #define IDC_DISKII_STATUS_ENABLE        1019
 #define IDC_DISKII_13_SECTOR_FW_ENABLE  1020
@@ -280,9 +289,9 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NO_MFC                     1
-#define _APS_NEXT_RESOURCE_VALUE        177
+#define _APS_NEXT_RESOURCE_VALUE        180
 #define _APS_NEXT_COMMAND_VALUE         40026
-#define _APS_NEXT_CONTROL_VALUE         1192
+#define _APS_NEXT_CONTROL_VALUE         1199
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

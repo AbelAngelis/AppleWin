@@ -12,7 +12,7 @@ public:
 			ThrowErrorInvalidSlot();
 
 		m_inactivity = 0;
-		m_jobActive = false;
+		m_file = NULL;
 
 		ResetDefaultOptions();
 	}
@@ -40,29 +40,6 @@ public:
 			m_bPrinterAppend == other.m_bPrinterAppend;
 	}
 
-	// Copy configuration only (the config dialog copies whole card objects): the slot and
-	// any print job in progress belong to the live card and must not be overwritten.
-	ParallelPrinterCard& operator= (const ParallelPrinterCard& other)
-	{
-		if (this != &other)
-		{
-			m_szPrintFilename = other.m_szPrintFilename;
-			m_printerIdleLimit = other.m_printerIdleLimit;
-			m_bDumpToPrinter = other.m_bDumpToPrinter;
-			m_bConvertEncoding = other.m_bConvertEncoding;
-			m_bFilterUnprintable = other.m_bFilterUnprintable;
-			m_bPrinterAppend = other.m_bPrinterAppend;
-			m_bEnableDumpToRealPrinter = other.m_bEnableDumpToRealPrinter;
-		}
-		return *this;
-	}
-	ParallelPrinterCard(const ParallelPrinterCard& other) : Card(CT_GenericPrinter, other.m_slot)
-	{
-		m_inactivity = 0;
-		m_jobActive = false;
-		*this = other;
-	}
-
 	bool operator!= (const ParallelPrinterCard& other) const
 	{
 		return !operator==(other);
@@ -70,7 +47,7 @@ public:
 
 	const std::string& GetFilename();
 	void SetFilename(const std::string& prtFilename);
-	UINT GetIdleLimit();	// from the printer settings (.ini)
+	UINT GetIdleLimit() { return m_printerIdleLimit; }
 	void SetIdleLimit(UINT value) { m_printerIdleLimit = value; }
 	bool GetDumpToPrinter() { return m_bDumpToPrinter; }
 	void SetDumpToPrinter(bool value) { m_bDumpToPrinter = value; }
@@ -97,13 +74,11 @@ public:
 	void SetRegistryConfig();
 
 private:
-	void StartJob();
-	void EndJob();
-	bool IsLineOpen() const;
+	bool CheckPrint();
+	void ClosePrint();
 
 	uint32_t m_inactivity;
-	bool m_jobActive;				// receiving a print job
-	std::vector<BYTE> m_jobData;	// raw bytes of the current job
+	FILE* m_file;
 	std::string m_szPrintFilename;
 
 	UINT m_printerIdleLimit;

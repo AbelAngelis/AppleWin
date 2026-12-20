@@ -451,6 +451,35 @@ namespace
 		return true;
 	}
 
+	// Paper of the job in the printer settings: A1 and A0 have no Windows paper number
+	void SetDevModePaper(DEVMODEA* dm, PaperType paper)
+	{
+		short number = 0;
+		switch (paper)
+		{
+		case PAPER_LETTER:	number = DMPAPER_LETTER; break;
+		case PAPER_A4:		number = DMPAPER_A4; break;
+		case PAPER_A5:		number = DMPAPER_A5; break;
+		case PAPER_A3:		number = DMPAPER_A3; break;
+		case PAPER_A2:		number = DMPAPER_A2; break;
+		default:			break;
+		}
+		if (number)
+		{
+			dm->dmFields |= DM_PAPERSIZE;
+			dm->dmFields &= ~(DM_PAPERWIDTH | DM_PAPERLENGTH);
+			dm->dmPaperSize = number;
+		}
+		else
+		{
+			const PaperSize ps = GetPaperSize(paper);
+			dm->dmFields |= DM_PAPERSIZE | DM_PAPERWIDTH | DM_PAPERLENGTH;
+			dm->dmPaperSize = DMPAPER_USER;
+			dm->dmPaperWidth = (short)std::lround(ps.widthIn * 254.0);	// tenths of a millimetre
+			dm->dmPaperLength = (short)std::lround(ps.heightIn * 254.0);
+		}
+	}
+
 	// DEVNAMES for the Print dialog, so that it starts on the given printer
 	HGLOBAL MakeDevNames(const std::string& printer)
 	{
@@ -494,8 +523,7 @@ bool PrintToWindows(const RenderResult& r, const std::string& docName, const std
 			pDevMode = (DEVMODEA*)devModeBuf.data();
 			if (DocumentPropertiesA(NULL, hPrinter, printerName, pDevMode, NULL, DM_OUT_BUFFER) == IDOK)
 			{
-				pDevMode->dmFields |= DM_PAPERSIZE;
-				pDevMode->dmPaperSize = (r.paper == PAPER_A4) ? DMPAPER_A4 : DMPAPER_LETTER;
+				SetDevModePaper(pDevMode, r.paper);
 				DocumentPropertiesA(NULL, hPrinter, printerName, pDevMode, pDevMode, DM_IN_BUFFER | DM_OUT_BUFFER);
 			}
 			else
@@ -588,8 +616,10 @@ bool PrintToWindows(const RenderResult& r, const std::string& docName, const std
 		bmi.bmiHeader.biHeight = -page.Height();
 		// Full page size in device pixels, then shrink (keeping proportions) to fit the
 		// printable area so that nothing near the paper edges is lost
-		double destW = (double)page.Width() * dpiX / r.dpi;
-		double destH = (double)page.Height() * dpiY / r.dpi;
+		// (A5, A3...A0: the page was laid out as A4 and is scaled to the paper)
+		const double paperScale = GetPaperScale(r.paper);
+		double destW = (double)page.Width() * dpiX / r.dpi * paperScale;
+		double destH = (double)page.Height() * dpiY / r.dpi * paperScale;
 		const double scale = (std::min)(1.0, (std::min)(printableW / destW, printableH / destH));
 		destW *= scale;
 		destH *= scale;

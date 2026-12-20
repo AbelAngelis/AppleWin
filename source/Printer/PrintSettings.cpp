@@ -66,7 +66,7 @@ std::string PrintSettings::GetDefaultFolder()
 void PrintSettings::SetDefaults()
 {
 	eightBit = false;
-	idleSeconds = 10;
+	idleSeconds = 7;
 
 	destination = DEST_FILES;
 	askBeforePrint = false;
@@ -96,7 +96,7 @@ void PrintSettings::SetDefaults()
 	convertEncodingInIni = false;
 
 	nameMode = NAME_APP;
-	typedName = "Impressao";
+	typedName.clear();
 	affixMode = AFFIX_SUFFIX;
 	affixDate = true;
 	affixText = false;
@@ -153,8 +153,8 @@ void PrintSettings::Load()
 	showWindowsPrintDialog = ReadInt(ini, "JanelaImpressaoWindows", showWindowsPrintDialog) != 0;
 
 	paperMode = Clamp(ReadInt(ini, "PapelModo", paperMode), CHOICE_FIXED, CHOICE_LAST);
-	paperDefault = Clamp(ReadInt(ini, "PapelPadrao", paperDefault), PAPER_LETTER, PAPER_A4);
-	paperLast = Clamp(ReadInt(ini, "PapelUltimo", paperLast), PAPER_LETTER, PAPER_A4);
+	paperDefault = Clamp(ReadInt(ini, "PapelPadrao", paperDefault), (int)PAPER_LETTER, (int)PAPER_NUM - 1);
+	paperLast = Clamp(ReadInt(ini, "PapelUltimo", paperLast), (int)PAPER_LETTER, (int)PAPER_NUM - 1);
 
 	styleMode = Clamp(ReadInt(ini, "EstiloModo", styleMode), CHOICE_FIXED, CHOICE_LAST);
 	styleDefault = Clamp(ReadInt(ini, "EstiloPadrao", styleDefault), STYLE_DOTMATRIX, STYLE_WINFONT);

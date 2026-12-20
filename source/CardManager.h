@@ -13,6 +13,7 @@ public:
 		m_pMouseCard(NULL),
 		m_pSSC(NULL),
 		m_pParallelPrinterCard(NULL),
+		m_pWindowsPrinterCard(NULL),
 		m_pVidHDCard(NULL),
 		m_pZ80Card(NULL)
 	{
@@ -91,6 +92,7 @@ private:
 	class CMouseInterface* m_pMouseCard;
 	class CSuperSerialCard* m_pSSC;
 	class ParallelPrinterCard* m_pParallelPrinterCard;
+	class WindowsPrinterCard* m_pWindowsPrinterCard;
 	class VidHDCard* m_pVidHDCard;
 	class Z80Card* m_pZ80Card;
 };

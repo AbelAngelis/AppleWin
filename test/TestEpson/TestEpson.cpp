@@ -1,7 +1,7 @@
 // TestEpson: stand-alone test for the AppleWin Epson printer emulation.
 //
 // Usage:
-//   TestEpson <input.prn> <outdir> [a4] [font] [8bit]
+//   TestEpson <input.prn> <outdir> [a4|a5|a3|a2|a1|a0] [font] [8bit]
 //       Renders the dump, writes <outdir>\<name>.pdf, .txt and page PNG previews.
 //   TestEpson --selftest
 //       Runs unit checks for the file-naming logic.
@@ -237,6 +237,11 @@ int main(int argc, char** argv)
 	for (int i = 3; i < argc; i++)
 	{
 		if (!_stricmp(argv[i], "a4")) opts.paper = Printer::PAPER_A4;
+		if (!_stricmp(argv[i], "a5")) opts.paper = Printer::PAPER_A5;
+		if (!_stricmp(argv[i], "a3")) opts.paper = Printer::PAPER_A3;
+		if (!_stricmp(argv[i], "a2")) opts.paper = Printer::PAPER_A2;
+		if (!_stricmp(argv[i], "a1")) opts.paper = Printer::PAPER_A1;
+		if (!_stricmp(argv[i], "a0")) opts.paper = Printer::PAPER_A0;
 		if (!_stricmp(argv[i], "font")) opts.style = Printer::STYLE_WINFONT;
 		if (!_stricmp(argv[i], "8bit")) opts.eightBit = true;
 	}

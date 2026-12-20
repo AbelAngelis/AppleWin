@@ -110,6 +110,7 @@
     <ClInclude Include="source\Printer\PrintOutput.h" />
     <ClInclude Include="source\Printer\PrintSettings.h" />
     <ClInclude Include="source\Printer\PrinterDialogs.h" />
+    <ClInclude Include="source\Printer\WindowsPrinterCard.h" />
     <ClInclude Include="source\Language\Language.h" />
     <ClInclude Include="source\Language\LanguageInternal.h" />
     <ClInclude Include="source\Language\LanguageTable.h" />
@@ -228,6 +229,7 @@
     <ClCompile Include="source\Printer\PrintOutput.cpp" />
     <ClCompile Include="source\Printer\PrintSettings.cpp" />
     <ClCompile Include="source\Printer\PrinterDialogs.cpp" />
+    <ClCompile Include="source\Printer\WindowsPrinterCard.cpp" />
     <ClCompile Include="source\Language\Language.cpp" />
     <ClCompile Include="source\Language\LanguageTable.cpp" />
     <ClCompile Include="source\Language\LanguageUI.cpp" />

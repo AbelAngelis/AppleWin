@@ -84,9 +84,18 @@ uint32_t CPropertySheet::GetVolumeMax()
 	return m_PageConfig.GetVolumeMax();
 }
 
+// Called when Ctrl+F11 is pressed
+bool CPropertySheet::SaveStateSilent(HWND hWindow)
+{
+	return m_PropertySheetHelper.SaveStateWithOptions(hWindow, true);
+}
+
 // Called when F11/F12 is pressed
 bool CPropertySheet::SaveStateSelectImage(HWND hWindow, bool bSave)
 {
+	if (bSave)
+		return m_PropertySheetHelper.SaveStateWithOptions(hWindow, false);	// folder, name and numbering from the Advanced tab
+
 	if(m_PropertySheetHelper.SaveStateSelectImage(hWindow, bSave ? "Select Save State file"
 																 : "Select Load State file", bSave))
 	{

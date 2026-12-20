@@ -22,6 +22,8 @@ public:
 	virtual void Init();
 	virtual uint32_t GetVolumeMax();								// TODO:TC: Move out of here
 	virtual bool SaveStateSelectImage(HWND hWindow, bool bSave);	// TODO:TC: Move out of here
+	virtual bool SaveStateSilent(HWND hWindow);
+	virtual bool LoadStateLast() { return m_PropertySheetHelper.SelectLastSavedState(); }
 	virtual void ResetAllToDefault();
 	virtual void ApplyConfigAfterClose(UINT bmPages);
 

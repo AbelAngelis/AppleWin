@@ -742,13 +742,30 @@ static void OnDialogInit(HWND hwnd)
 		TranslateWindow(parent);
 }
 
+// Translates the dialog right after its WM_INITDIALOG, then removes itself
+static LRESULT CALLBACK InitDialogSubclass(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR)
+{
+	if (message == WM_INITDIALOG)
+	{
+		const LRESULT res = DefSubclassProc(hwnd, message, wparam, lparam);
+		RemoveWindowSubclass(hwnd, InitDialogSubclass, id);
+		OnDialogInit(hwnd);
+		return res;
+	}
+	if (message == WM_NCDESTROY)
+		RemoveWindowSubclass(hwnd, InitDialogSubclass, id);
+	return DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
+// Called only when a window is created (not for every message, which made
+// the Windows file dialogs slow): our dialogs get the subclass above
 static LRESULT CALLBACK HookProc(int code, WPARAM wparam, LPARAM lparam)
 {
-	if (code == HC_ACTION)
+	if (code == HCBT_CREATEWND)
 	{
-		const CWPRETSTRUCT* msg = (const CWPRETSTRUCT*)lparam;
-		if (msg->message == WM_INITDIALOG)
-			OnDialogInit(msg->hwnd);
+		const CBT_CREATEWNDW* create = (const CBT_CREATEWNDW*)lparam;
+		if (create->lpcs->hInstance == g_hInstance && (LPCWSTR)create->lpcs->lpszClass == MAKEINTRESOURCEW(32770))
+			SetWindowSubclass((HWND)wparam, InitDialogSubclass, 1, 0);
 	}
 	return CallNextHookEx(g_hook, code, wparam, lparam);
 }
@@ -817,7 +834,7 @@ void Initialize(HINSTANCE hInstance)
 	else
 		SetCurrentLanguage(GetWindowsLanguage());
 
-	g_hook = SetWindowsHookExW(WH_CALLWNDPROCRET, HookProc, NULL, GetCurrentThreadId());
+	g_hook = SetWindowsHookExW(WH_CBT, HookProc, NULL, GetCurrentThreadId());
 }
 
 void Uninitialize(void)

@@ -70,46 +70,66 @@ std::string GetCurrentProgramName()
 
 namespace
 {
+	// Tabs of the settings dialog (Paper, Font Style): child dialogs whose
+	// controls are reached through Owner() like the controls of the dialog itself
+	enum { TAB_PAPER, TAB_STYLE, TAB_NUM };
+	HWND g_pages[TAB_NUM] = { NULL, NULL };
+
+	// The window that holds control id: the dialog, or one of its tab pages
+	HWND Owner(HWND hDlg, int id)
+	{
+		if (GetDlgItem(hDlg, id))
+			return hDlg;
+		for (HWND page : g_pages)
+			if (page && GetParent(page) == hDlg && GetDlgItem(page, id))
+				return page;
+		return hDlg;
+	}
+
 	std::string GetText(HWND hDlg, int id)
 	{
 		char buf[1024] = "";
-		GetDlgItemTextA(hDlg, id, buf, sizeof(buf));
+		GetDlgItemTextA(Owner(hDlg, id), id, buf, sizeof(buf));
 		return buf;
 	}
 
 	void SetCheck(HWND hDlg, int id, bool on)
 	{
-		CheckDlgButton(hDlg, id, on ? BST_CHECKED : BST_UNCHECKED);
+		CheckDlgButton(Owner(hDlg, id), id, on ? BST_CHECKED : BST_UNCHECKED);
 	}
 
 	bool GetCheck(HWND hDlg, int id)
 	{
-		return IsDlgButtonChecked(hDlg, id) == BST_CHECKED;
+		return IsDlgButtonChecked(Owner(hDlg, id), id) == BST_CHECKED;
 	}
 
 	void Enable(HWND hDlg, int id, bool on)
 	{
-		EnableWindow(GetDlgItem(hDlg, id), on ? TRUE : FALSE);
+		EnableWindow(GetDlgItem(Owner(hDlg, id), id), on ? TRUE : FALSE);
 	}
 
 	// Texts shown to the user are UTF-8 (translated): always set them with the W functions
 	void SetTextUtf8(HWND hDlg, int id, const std::string& text)
 	{
-		SetDlgItemTextW(hDlg, id, Lang::Utf8ToWide(text).c_str());
+		SetDlgItemTextW(Owner(hDlg, id), id, Lang::Utf8ToWide(text).c_str());
 	}
 
 	void FillCombo(HWND hDlg, int id, const char* const* keys, int count, int sel)
 	{
-		SendDlgItemMessageW(hDlg, id, CB_RESETCONTENT, 0, 0);
+		HWND owner = Owner(hDlg, id);
+		SendDlgItemMessageW(owner, id, CB_RESETCONTENT, 0, 0);
 		for (int i = 0; i < count; i++)
-			SendDlgItemMessageW(hDlg, id, CB_ADDSTRING, 0, (LPARAM)Lang::TextW(keys[i]).c_str());
-		SendDlgItemMessageW(hDlg, id, CB_SETCURSEL, sel, 0);
+			SendDlgItemMessageW(owner, id, CB_ADDSTRING, 0, (LPARAM)Lang::TextW(keys[i]).c_str());
+		SendDlgItemMessageW(owner, id, CB_SETCURSEL, sel, 0);
+		Lang::FitComboDropWidth(GetDlgItem(owner, id));
 	}
 
 	void FillPaperCombo(HWND hDlg, int id, int sel)
 	{
-		const char* const keys[] = { "prt.paper.letter", "prt.paper.a4" };
-		FillCombo(hDlg, id, keys, 2, sel);
+		// In PaperType order
+		const char* const keys[PAPER_NUM] = { "prt.paper.letter", "prt.paper.a4", "prt.paper.a5",
+			"prt.paper.a3", "prt.paper.a2", "prt.paper.a1", "prt.paper.a0" };
+		FillCombo(hDlg, id, keys, PAPER_NUM, sel);
 	}
 
 	void FillStyleCombo(HWND hDlg, int id, int sel)
@@ -170,14 +190,14 @@ namespace
 
 	int GetComboSel(HWND hDlg, int id)
 	{
-		const LRESULT r = SendDlgItemMessageA(hDlg, id, CB_GETCURSEL, 0, 0);
+		const LRESULT r = SendDlgItemMessageA(Owner(hDlg, id), id, CB_GETCURSEL, 0, 0);
 		return r < 0 ? 0 : (int)r;
 	}
 
 	UINT GetUInt(HWND hDlg, int id, UINT def)
 	{
 		BOOL ok = FALSE;	// BOOL: required by GetDlgItemInt
-		const UINT v = GetDlgItemInt(hDlg, id, &ok, FALSE);
+		const UINT v = GetDlgItemInt(Owner(hDlg, id), id, &ok, FALSE);
 		return ok ? v : def;
 	}
 }
@@ -272,14 +292,14 @@ namespace
 		SetCheck(hDlg, IDC_PRT_WINDLG, s.showWindowsPrintDialog);
 		FillPrinterCombo(hDlg, s.printerName);
 
-		CheckRadioButton(hDlg, IDC_PRT_PAPER_FIXED, IDC_PRT_PAPER_LAST, s.paperMode == CHOICE_LAST ? IDC_PRT_PAPER_LAST : IDC_PRT_PAPER_FIXED);
+		CheckRadioButton(Owner(hDlg, IDC_PRT_PAPER_FIXED), IDC_PRT_PAPER_FIXED, IDC_PRT_PAPER_LAST, s.paperMode == CHOICE_LAST ? IDC_PRT_PAPER_LAST : IDC_PRT_PAPER_FIXED);
 		FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, s.paperDefault);
-		CheckRadioButton(hDlg, IDC_PRT_STYLE_FIXED, IDC_PRT_STYLE_LAST, s.styleMode == CHOICE_LAST ? IDC_PRT_STYLE_LAST : IDC_PRT_STYLE_FIXED);
+		CheckRadioButton(Owner(hDlg, IDC_PRT_STYLE_FIXED), IDC_PRT_STYLE_FIXED, IDC_PRT_STYLE_LAST, s.styleMode == CHOICE_LAST ? IDC_PRT_STYLE_LAST : IDC_PRT_STYLE_FIXED);
 		FillStyleCombo(hDlg, IDC_PRT_STYLE_DEFAULT, s.styleDefault);
 
 		SetCheck(hDlg, IDC_PRT_8BIT, s.eightBit);
-		SendDlgItemMessageA(hDlg, IDC_PRT_IDLE_SPIN, UDM_SETRANGE, 0, MAKELONG(999, 1));
-		SetDlgItemInt(hDlg, IDC_PRT_IDLE, s.idleSeconds, FALSE);
+		SendDlgItemMessageA(Owner(hDlg, IDC_PRT_IDLE_SPIN), IDC_PRT_IDLE_SPIN, UDM_SETRANGE, 0, MAKELONG(999, 1));
+		SetDlgItemInt(Owner(hDlg, IDC_PRT_IDLE), IDC_PRT_IDLE, s.idleSeconds, FALSE);
 
 		SetDlgItemTextA(hDlg, IDC_PRT_FOLDER, s.folder.c_str());
 		SetCheck(hDlg, IDC_PRT_SUBFOLDER, s.subfolderPerProgram);
@@ -425,11 +445,11 @@ namespace
 	const HelpTopic g_helpTopics[] =
 	{
 		{ IDC_PRT_HELP_DEST,	"prt.help.dest" },
-		{ IDC_PRT_HELP_ASK,		"prt.help.ask" },
 		{ IDC_PRT_HELP_PAPER,	"prt.help.paper" },
 		{ IDC_PRT_HELP_STYLE,	"prt.help.style" },
 		{ IDC_PRT_HELP_ADV,		"prt.help.adv" },
 		{ IDC_PRT_HELP_COMPAT,	"prt.help.compat" },
+		{ IDC_PRT_HELP_COMPAT,	"prt.help.ask" },	// "Confirm each print job" is in that group
 		{ IDC_PRT_HELP_FILES,	"prt.help.files" },
 		{ IDC_PRT_HELP_NAME,	"prt.help.name" },
 		{ IDC_PRT_HELP_AFFIX,	"prt.help.affix" },
@@ -470,7 +490,8 @@ namespace
 			}
 			else if (buttonId == t.buttonId)
 			{
-				text = Lang::Text(t.key);
+				if (!text.empty()) text += "\r\n\r\n";
+				text += Lang::Text(t.key);
 			}
 		}
 		if (text.empty())
@@ -507,6 +528,72 @@ namespace
 		}
 	}
 
+	//-----------------------------------------------------------------------
+	// Tabs
+
+	INT_PTR CALLBACK PageDlgProc(HWND hPage, UINT message, WPARAM wparam, LPARAM lparam)
+	{
+		switch (message)
+		{
+		case WM_INITDIALOG:
+			return FALSE;
+		case WM_COMMAND:
+			// The settings dialog handles the controls of its pages
+			SendMessageW(GetParent(hPage), WM_COMMAND, wparam, lparam);
+			return TRUE;
+		}
+		return FALSE;
+	}
+
+	void ShowTab(int tab)
+	{
+		for (int i = 0; i < TAB_NUM; i++)
+			if (g_pages[i])
+				ShowWindow(g_pages[i], i == tab ? SW_SHOW : SW_HIDE);
+	}
+
+	void CreateTabs(HWND hDlg)
+	{
+		HWND tabs = GetDlgItem(hDlg, IDC_PRT_TABS);
+		const char* const names[TAB_NUM] = { "Papel", "Estilo da Letra" };	// keys of the translation table
+		const int pageIds[TAB_NUM] = { IDD_PRINTER_PAGE_PAPER, IDD_PRINTER_PAGE_STYLE };
+
+		for (int i = 0; i < TAB_NUM; i++)
+		{
+			const std::wstring name = Lang::TextW(names[i]);
+			TCITEMW item = {0};
+			item.mask = TCIF_TEXT;
+			item.pszText = (LPWSTR)name.c_str();
+			SendMessageW(tabs, TCM_INSERTITEMW, i, (LPARAM)&item);
+		}
+
+		RECT rc;
+		GetWindowRect(tabs, &rc);
+		MapWindowPoints(NULL, hDlg, (POINT*)&rc, 2);
+		SendMessageW(tabs, TCM_ADJUSTRECT, FALSE, (LPARAM)&rc);
+
+		// Page background like the tab (visual styles)
+		typedef HRESULT (WINAPI *EnableThemeDialogTextureFn)(HWND, DWORD);
+		const DWORD ETDT_ENABLETAB_ = 6;
+		HMODULE uxtheme = GetModuleHandleA("uxtheme.dll");
+		EnableThemeDialogTextureFn enableTexture = uxtheme ? (EnableThemeDialogTextureFn)GetProcAddress(uxtheme, "EnableThemeDialogTexture") : NULL;
+
+		// The pages go right before the tab control: tab order and drawing (the tab control clips them)
+		HWND after = GetDlgItem(hDlg, IDC_PRT_WINDLG);
+		for (int i = 0; i < TAB_NUM; i++)
+		{
+			g_pages[i] = CreateDialogParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(pageIds[i]), hDlg, PageDlgProc, 0);
+			if (!g_pages[i])
+				continue;
+			if (enableTexture)
+				enableTexture(g_pages[i], ETDT_ENABLETAB_);
+			SetWindowPos(g_pages[i], after, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, SWP_NOACTIVATE);
+			after = g_pages[i];
+		}
+		SendMessageW(tabs, TCM_SETCURSEL, 0, 0);
+		ShowTab(0);
+	}
+
 	INT_PTR CALLBACK SettingsDlgProc(HWND hDlg, UINT message, WPARAM wparam, LPARAM lparam)
 	{
 		SettingsDlgState* state = (SettingsDlgState*)GetWindowLongPtr(hDlg, DWLP_USER);
@@ -520,6 +607,7 @@ namespace
 			SendDlgItemMessageA(hDlg, IDC_PRT_SEPARATOR, EM_LIMITTEXT, 1, 0);
 			SendDlgItemMessageA(hDlg, IDC_PRT_SEQ_DIGITS, EM_LIMITTEXT, 1, 0);
 			SendDlgItemMessageA(hDlg, IDC_PRT_SEQ_START, EM_LIMITTEXT, 9, 0);
+			CreateTabs(hDlg);
 			SettingsToDialog(hDlg, state->settings);
 			SetupExampleButtons(hDlg, state);
 			state->updating = false;
@@ -535,7 +623,17 @@ namespace
 			}
 			break;
 
+		case WM_NOTIFY:
+			if (((NMHDR*)lparam)->idFrom == IDC_PRT_TABS && ((NMHDR*)lparam)->code == TCN_SELCHANGE)
+			{
+				ShowTab((int)SendDlgItemMessageW(hDlg, IDC_PRT_TABS, TCM_GETCURSEL, 0, 0));
+				return TRUE;
+			}
+			break;
+
 		case WM_DESTROY:
+			for (HWND& page : g_pages)
+				page = NULL;	// destroyed with the dialog
 			if (state)
 			{
 				KillTimer(hDlg, kCopiedTimer);
@@ -646,7 +744,7 @@ void ShowPrinterSettingsDialog(HWND parent)
 {
 	SettingsDlgState state;
 	state.settings = GetPrintSettings();
-	DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_PRINTER), parent, SettingsDlgProc, (LPARAM)&state);
+	DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_WINPRINTER), parent, SettingsDlgProc, (LPARAM)&state);
 }
 
 //===========================================================================

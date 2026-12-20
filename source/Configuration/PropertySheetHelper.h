@@ -2,6 +2,26 @@
 #include "PropertySheetDefs.h"
 #include "Config.h"
 
+// Save State options (Advanced tab): how F11 and "Save State" name the file
+enum SaveStateNameMode { SS_NAME_TYPED = 0, SS_NAME_DISK1, SS_NAME_DISK2, SS_NAME_NUM };
+
+struct SaveStateOptions
+{
+	std::string folder;		// empty: the folder of the current save-state file
+	UINT nameMode;			// SaveStateNameMode
+	std::string typedName;
+	bool numbering;			// name_001, name_002...
+
+	SaveStateOptions() : nameMode(SS_NAME_DISK1), numbering(false) {}
+	bool operator== (const SaveStateOptions& o) const
+	{
+		return folder == o.folder && nameMode == o.nameMode && typedName == o.typedName && numbering == o.numbering;
+	}
+};
+
+SaveStateOptions SaveStateOptions_Load();
+void SaveStateOptions_Save(const SaveStateOptions& options);
+
 class CPropertySheetHelper
 {
 public:
@@ -17,7 +37,9 @@ public:
 	void FillComboBox(HWND window, int controlid, LPCTSTR choices, int currentchoice);
 	std::string BrowseToFile(HWND hWindow, const char* pszTitle, const char* REGVALUE, const char* FILEMASKS);
 	void SaveStateUpdate();
-	bool SaveStateSelectImage(HWND hWindow, const char* pszTitle, bool bSave);
+	bool SaveStateSelectImage(HWND hWindow, const char* pszTitle, bool bSave, const std::string& initialDir = "", const std::string& initialName = "");
+	bool SaveStateWithOptions(HWND hWindow, bool silent);
+	bool SelectLastSavedState();
 	void PostMsgAfterClose(HWND hWnd, PAGETYPE page);
 
 	void ResetPageMask() { m_bmPages = 0; }	// Req'd because cancelling doesn't clear the page-mask

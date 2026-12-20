@@ -11,7 +11,8 @@
 
 namespace Printer
 {
-	enum PaperType { PAPER_LETTER = 0, PAPER_A4 = 1 };
+	// The values are saved in the settings: only add new ones at the end
+	enum PaperType { PAPER_LETTER = 0, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0, PAPER_NUM };
 	enum TextStyle { STYLE_DOTMATRIX = 0, STYLE_WINFONT = 1 };
 
 	struct PaperSize
@@ -21,6 +22,11 @@ namespace Printer
 	};
 	PaperSize GetPaperSize(PaperType paper);
 	const char* GetPaperName(PaperType paper);
+
+	// The page the FX-80 prints on: Letter, or A4 for every A size. The output (PDF page,
+	// Windows paper) uses the chosen paper, with the page scaled to it (same proportions).
+	PaperType GetLayoutPaper(PaperType paper);
+	double GetPaperScale(PaperType paper);	// chosen paper width / layout paper width
 
 	// One rendered page: 1bpp top-down bitmap, bit set = ink (black)
 	class Page

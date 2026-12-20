@@ -34,6 +34,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "../Interface.h"
 #include "../Memory.h"
 #include "../resource/resource.h"
+#include <shlobj.h>
+#include "../Language/Language.h"
 
 CPageAdvanced* CPageAdvanced::ms_this = 0;	// reinit'd in ctor
 
@@ -77,6 +79,7 @@ INT_PTR CPageAdvanced::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, L
 				InitOptions(hWnd);
 				break;
 			case PSN_KILLACTIVE:
+				ReadSaveStateOptions(hWnd);	// InitOptions() fills them again when the page comes back
 				SetWindowLongPtr(hWnd, DWLP_MSGRESULT, FALSE);			// Changes are valid
 				break;
 			case PSN_APPLY:
@@ -103,6 +106,13 @@ INT_PTR CPageAdvanced::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, L
 				SendDlgItemMessage(hWnd, IDC_SAVESTATE_FILENAME, WM_SETTEXT, 0, (LPARAM)m_PropertySheetHelper.GetSSNewFilename().c_str());
 			break;
 		case IDC_SAVESTATE_ON_EXIT:
+			break;
+		case IDC_SAVESTATE_FOLDER_BROWSE:
+			BrowseSaveStateFolder(hWnd);
+			break;
+		case IDC_SAVESTATE_NAMEMODE:
+			if (HIWORD(wparam) == CBN_SELCHANGE)
+				EnableWindow(GetDlgItem(hWnd, IDC_SAVESTATE_TYPEDNAME), SendDlgItemMessage(hWnd, IDC_SAVESTATE_NAMEMODE, CB_GETCURSEL, 0, 0) == SS_NAME_TYPED);
 			break;
 		case IDC_SAVESTATE:
 			m_PropertySheetHelper.GetConfigNew().m_uSaveLoadStateMsg = WM_USER_SAVESTATE;
@@ -165,11 +175,62 @@ INT_PTR CPageAdvanced::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, L
 		break;
 
 	case WM_INITDIALOG:
+		m_saveStateOptions = SaveStateOptions_Load();
+		SendDlgItemMessage(hWnd, IDC_SAVESTATE_TYPEDNAME, EM_LIMITTEXT, 100, 0);
 		InitOptions(hWnd);
 		break;
 	}
 
 	return FALSE;
+}
+
+void CPageAdvanced::InitSaveStateOptions(HWND hWnd)
+{
+	const SaveStateOptions& o = m_saveStateOptions;
+	SetDlgItemTextA(hWnd, IDC_SAVESTATE_FOLDER, o.folder.c_str());
+	m_PropertySheetHelper.FillComboBox(hWnd, IDC_SAVESTATE_NAMEMODE, "Typed name\0Disk 1 image name\0Disk 2 image name\0", o.nameMode);
+	SetDlgItemTextA(hWnd, IDC_SAVESTATE_TYPEDNAME, o.typedName.c_str());
+	EnableWindow(GetDlgItem(hWnd, IDC_SAVESTATE_TYPEDNAME), o.nameMode == SS_NAME_TYPED);
+	CheckDlgButton(hWnd, IDC_SAVESTATE_NUMBERING, o.numbering ? BST_CHECKED : BST_UNCHECKED);
+}
+
+void CPageAdvanced::ReadSaveStateOptions(HWND hWnd)
+{
+	char buf[MAX_PATH] = "";
+	GetDlgItemTextA(hWnd, IDC_SAVESTATE_FOLDER, buf, MAX_PATH);
+	m_saveStateOptions.folder = buf;
+	GetDlgItemTextA(hWnd, IDC_SAVESTATE_TYPEDNAME, buf, MAX_PATH);
+	m_saveStateOptions.typedName = buf;
+	const LRESULT mode = SendDlgItemMessage(hWnd, IDC_SAVESTATE_NAMEMODE, CB_GETCURSEL, 0, 0);
+	if (mode >= 0 && mode < SS_NAME_NUM)
+		m_saveStateOptions.nameMode = (UINT)mode;
+	m_saveStateOptions.numbering = IsDlgButtonChecked(hWnd, IDC_SAVESTATE_NUMBERING) == BST_CHECKED;
+}
+
+void CPageAdvanced::BrowseSaveStateFolder(HWND hWnd)
+{
+	wchar_t current[MAX_PATH] = L"";
+	GetDlgItemTextW(hWnd, IDC_SAVESTATE_FOLDER, current, MAX_PATH);
+	const std::wstring title = Lang::TextOrAcpW("Select the default Save State folder");
+
+	BROWSEINFOW bi = { 0 };
+	bi.hwndOwner = hWnd;
+	bi.lpszTitle = title.c_str();
+	bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+	bi.lpfn = [](HWND hwnd, UINT msg, LPARAM, LPARAM data) -> int
+	{
+		if (msg == BFFM_INITIALIZED && data && *(const wchar_t*)data)
+			SendMessageW(hwnd, BFFM_SETSELECTIONW, TRUE, data);
+		return 0;
+	};
+	bi.lParam = (LPARAM)current;
+	LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
+	if (!pidl)
+		return;
+	wchar_t path[MAX_PATH];
+	if (SHGetPathFromIDListW(pidl, path))
+		SetDlgItemTextW(hWnd, IDC_SAVESTATE_FOLDER, path);
+	CoTaskMemFree(pidl);
 }
 
 //
@@ -181,6 +242,7 @@ void CPageAdvanced::InitOptions(HWND hWnd)
 	SendDlgItemMessage(hWnd, IDC_SAVESTATE_FILENAME, WM_SETTEXT, 0, (LPARAM)Snapshot_GetFilename().c_str());
 
 	CheckDlgButton(hWnd, IDC_SAVESTATE_ON_EXIT, m_PropertySheetHelper.GetConfigNew().m_saveStateOnExit ? BST_CHECKED : BST_UNCHECKED);
+	InitSaveStateOptions(hWnd);
 
 	SendDlgItemMessage(hWnd, IDC_CIDERPRESS_FILENAME, WM_SETTEXT, 0, (LPARAM)m_PropertySheetHelper.GetConfigNew().m_ciderPressPathname.c_str());
 
@@ -210,6 +272,7 @@ void CPageAdvanced::DlgOK(HWND hWnd)
 	}
 
 	m_PropertySheetHelper.GetConfigNew().m_saveStateOnExit = IsDlgButtonChecked(hWnd, IDC_SAVESTATE_ON_EXIT);
+	ReadSaveStateOptions(hWnd);
 
 	m_PropertySheetHelper.PostMsgAfterClose(hWnd, m_Page);
 }
@@ -224,6 +287,7 @@ void CPageAdvanced::ApplyConfigAfterClose()
 	}
 
 	RegSaveString(REG_CONFIG, REGVALUE_CIDERPRESSLOC, true, m_PropertySheetHelper.GetConfigNew().m_ciderPressPathname);
+	SaveStateOptions_Save(m_saveStateOptions);
 
 	SetSaveStateOnExit(m_PropertySheetHelper.GetConfigNew().m_saveStateOnExit);
 	REGSAVE(REGVALUE_SAVE_STATE_ON_EXIT, m_PropertySheetHelper.GetConfigNew().m_saveStateOnExit);

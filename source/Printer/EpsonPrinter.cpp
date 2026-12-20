@@ -43,14 +43,32 @@ namespace Printer
 
 PaperSize GetPaperSize(PaperType paper)
 {
-	if (paper == PAPER_A4)
-		return PaperSize{ 210.0 / 25.4, 297.0 / 25.4 };
-	return PaperSize{ 8.5, 11.0 };
+	switch (paper)
+	{
+	case PAPER_A4:	return PaperSize{ 210.0 / 25.4, 297.0 / 25.4 };
+	case PAPER_A5:	return PaperSize{ 148.0 / 25.4, 210.0 / 25.4 };
+	case PAPER_A3:	return PaperSize{ 297.0 / 25.4, 420.0 / 25.4 };
+	case PAPER_A2:	return PaperSize{ 420.0 / 25.4, 594.0 / 25.4 };
+	case PAPER_A1:	return PaperSize{ 594.0 / 25.4, 841.0 / 25.4 };
+	case PAPER_A0:	return PaperSize{ 841.0 / 25.4, 1189.0 / 25.4 };
+	default:		return PaperSize{ 8.5, 11.0 };
+	}
 }
 
 const char* GetPaperName(PaperType paper)
 {
-	return paper == PAPER_A4 ? "A4" : "Carta";
+	const char* const names[PAPER_NUM] = { "Carta", "A4", "A5", "A3", "A2", "A1", "A0" };
+	return (paper >= 0 && paper < PAPER_NUM) ? names[paper] : names[0];
+}
+
+PaperType GetLayoutPaper(PaperType paper)
+{
+	return paper == PAPER_LETTER ? PAPER_LETTER : PAPER_A4;
+}
+
+double GetPaperScale(PaperType paper)
+{
+	return GetPaperSize(paper).widthIn / GetPaperSize(GetLayoutPaper(paper)).widthIn;
 }
 
 //===========================================================================
@@ -231,7 +249,7 @@ namespace
 		EpsonInterpreter(const RenderOptions& opts, RenderResult& result)
 			: m_opts(opts), m_result(result)
 		{
-			const PaperSize ps = GetPaperSize(opts.paper);
+			const PaperSize ps = GetPaperSize(GetLayoutPaper(opts.paper));
 			m_paperW = ps.widthIn;
 			m_paperH = ps.heightIn;
 			m_pagePxW = (int)std::lround(m_paperW * RASTER_DPI);

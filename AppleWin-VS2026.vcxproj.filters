@@ -118,6 +118,9 @@
     <ClCompile Include="source\Printer\PrinterDialogs.cpp">
       <Filter>Source Files\Emulator</Filter>
     </ClCompile>
+    <ClCompile Include="source\Printer\WindowsPrinterCard.cpp">
+      <Filter>Source Files\Emulator</Filter>
+    </ClCompile>
     <ClCompile Include="source\Language\Language.cpp">
       <Filter>Source Files\Emulator</Filter>
     </ClCompile>
@@ -454,6 +457,9 @@
       <Filter>Source Files\Emulator</Filter>
     </ClInclude>
     <ClInclude Include="source\Printer\PrinterDialogs.h">
+      <Filter>Source Files\Emulator</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Printer\WindowsPrinterCard.h">
       <Filter>Source Files\Emulator</Filter>
     </ClInclude>
     <ClInclude Include="source\Language\Language.h">

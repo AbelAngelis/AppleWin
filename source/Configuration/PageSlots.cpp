@@ -193,7 +193,11 @@ INT_PTR CPageSlots::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, LPAR
 				}
 				else if (cardInSlot == CT_GenericPrinter)
 				{
-					Printer::ShowPrinterSettingsDialog(hWnd);
+					DialogBoxParamW(GetFrame().g_hInstance, MAKEINTRESOURCEW(IDD_PRINTER), hWnd, CPageSlots::DlgProcPrinter, 0);
+				}
+				else if (cardInSlot == CT_WindowsPrinter)
+				{
+					Printer::ShowPrinterSettingsDialog(hWnd);	// settings of the Windows Printer (Epson FX-80)
 				}
 				else if (cardInSlot == CT_MouseInterface)
 				{
@@ -273,6 +277,7 @@ bool CPageSlots::CardTypeHasOptions(SS_CARDTYPE card)
 	case CT_GenericHDD:
 	case CT_SSC:
 	case CT_GenericPrinter:
+	case CT_WindowsPrinter:
 	case CT_MockingboardC:
 	case CT_MouseInterface:
 	case CT_Phasor:
@@ -1081,6 +1086,96 @@ void CPageSlots::ConfigResetSSC(UINT slot)
 }
 
 //===========================================================================
+
+INT_PTR CALLBACK CPageSlots::DlgProcPrinter(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam)
+{
+	// Switch from static func to our instance
+	return CPageSlots::ms_this->DlgProcPrinterInternal(hWnd, message, wparam, lparam);
+}
+
+INT_PTR CPageSlots::DlgProcPrinterInternal(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam)
+{
+	switch (message)
+	{
+	case WM_COMMAND:
+		switch (LOWORD(wparam))
+		{
+		case IDC_PRINTER_DUMP_FILENAME_BROWSE:
+			{
+				std::string strPrinterDumpLoc = m_PropertySheetHelper.BrowseToFile(hWnd, "Select printer dump file", REGVALUE_PRINTER_FILENAME, "Text files (*.txt)\0*.txt\0" "All Files\0*.*\0");
+				SendDlgItemMessage(hWnd, IDC_PRINTER_DUMP_FILENAME, WM_SETTEXT, 0, (LPARAM)strPrinterDumpLoc.c_str());
+			}
+			break;
+
+		case IDOK:
+			DlgPrinterOK(hWnd);
+			EndDialog(hWnd, 0);
+			break;
+
+		case IDCANCEL:
+			EndDialog(hWnd, 0);
+			break;
+
+		default:
+			return FALSE;
+		}
+		break;
+
+	case WM_CLOSE:
+		EndDialog(hWnd, 0);
+		break;
+
+	case WM_INITDIALOG:
+		{
+			ParallelPrinterCard& card = m_PropertySheetHelper.GetConfigNew().m_parallelPrinterCard;
+
+			CheckDlgButton(hWnd, IDC_DUMPTOPRINTER, card.GetDumpToPrinter() ? BST_CHECKED : BST_UNCHECKED);
+			CheckDlgButton(hWnd, IDC_PRINTER_CONVERT_ENCODING, card.GetConvertEncoding() ? BST_CHECKED : BST_UNCHECKED);
+			CheckDlgButton(hWnd, IDC_PRINTER_FILTER_UNPRINTABLE, card.GetFilterUnprintable() ? BST_CHECKED : BST_UNCHECKED);
+			CheckDlgButton(hWnd, IDC_PRINTER_APPEND, card.GetPrinterAppend() ? BST_CHECKED : BST_UNCHECKED);
+			SendDlgItemMessage(hWnd, IDC_SPIN_PRINTER_IDLE, UDM_SETRANGE, 0, MAKELONG(999, 0));
+			SendDlgItemMessage(hWnd, IDC_SPIN_PRINTER_IDLE, UDM_SETPOS, 0, MAKELONG(card.GetIdleLimit(), 0));
+			SendDlgItemMessage(hWnd, IDC_PRINTER_DUMP_FILENAME, WM_SETTEXT, 0, (LPARAM)card.GetFilename().c_str());
+
+			// Need to specify cmd-line switch: -printer-real to enable this control
+			EnableWindow(GetDlgItem(hWnd, IDC_DUMPTOPRINTER), card.GetEnableDumpToRealPrinter());
+		}
+		break;
+
+	default:
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+void CPageSlots::DlgPrinterOK(HWND hWnd)
+{
+	ParallelPrinterCard& card = m_PropertySheetHelper.GetConfigNew().m_parallelPrinterCard;
+
+	// Update printer dump filename
+	{
+		char szFilename[MAX_PATH];
+		memset(szFilename, 0, sizeof(szFilename));
+		*(USHORT*)szFilename = sizeof(szFilename);
+
+		LRESULT nLineLength = SendDlgItemMessage(hWnd, IDC_PRINTER_DUMP_FILENAME, EM_LINELENGTH, 0, 0);
+
+		SendDlgItemMessage(hWnd, IDC_PRINTER_DUMP_FILENAME, EM_GETLINE, 0, (LPARAM)szFilename);
+
+		nLineLength = nLineLength > sizeof(szFilename) - 1 ? sizeof(szFilename) - 1 : nLineLength;
+		szFilename[nLineLength] = 0x00;
+
+		card.SetFilename(szFilename);
+	}
+
+	card.SetDumpToPrinter(IsDlgButtonChecked(hWnd, IDC_DUMPTOPRINTER));
+	card.SetConvertEncoding(IsDlgButtonChecked(hWnd, IDC_PRINTER_CONVERT_ENCODING));
+	card.SetFilterUnprintable(IsDlgButtonChecked(hWnd, IDC_PRINTER_FILTER_UNPRINTABLE));
+	card.SetPrinterAppend(IsDlgButtonChecked(hWnd, IDC_PRINTER_APPEND));
+
+	card.SetIdleLimit((short)SendDlgItemMessage(hWnd, IDC_SPIN_PRINTER_IDLE, UDM_GETPOS, 0, 0));
+}
 
 void CPageSlots::ConfigResetPrinter(UINT slot)
 {
