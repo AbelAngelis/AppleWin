@@ -960,6 +960,11 @@ namespace
 			return s;
 		}
 
+		~Spooler()
+		{
+			Shutdown();	// a card swapped out without a restart may have left jobs
+		}
+
 		void Submit(PrintJob* job)
 		{
 			std::unique_lock<std::mutex> lock(m_mutex);

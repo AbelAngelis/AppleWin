@@ -63,6 +63,7 @@ public:
 
 private:
 	void ApplyNewConfigForRestart();
+	void SwapPrintersWithoutRestart();
 	bool IsOkToSaveLoadState(HWND hWnd);
 	bool IsOkToRestart(HWND hWnd);
 	void SaveComputerType(eApple2Type NewApple2Type);
