@@ -180,6 +180,7 @@ public:
 	bool UserSelectNewDiskImageOnly(const int drive, LPCSTR pszFilename, std::string& openFilename, DWORD flags);
 	bool UserSelectNewDiskImage(const int drive, LPCSTR pszFilename="");
 	bool DriveSwap();
+	bool DriveSwapWithCard(const int drive, Disk2InterfaceCard& other, const int otherDrive);	// eg. slot 5 drive <-> slot 6 drive
 	bool IsDriveConnected(int drive) { return m_floppyDrive[drive].m_isConnected; }
 	bool Get13SectorFirmware();
 	void Set13SectorFirmware(const bool is13Sector);

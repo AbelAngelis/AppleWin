@@ -2146,6 +2146,56 @@ bool Disk2InterfaceCard::DriveSwap()
 	return true;
 }
 
+// Swap the disk in this card's drive with the disk in another Disk II card's drive (eg. slot 5 <-> slot 6)
+bool Disk2InterfaceCard::DriveSwapWithCard(const int drive, Disk2InterfaceCard& other, const int otherDrive)
+{
+	if (!IsDriveValid(drive) || !other.IsDriveValid(otherDrive))
+		return false;
+
+	if (&other == this)
+	{
+		if (drive == otherDrive)
+			return false;
+		return DriveSwap();
+	}
+
+	if (m_floppyDrive[drive].m_spinning || other.m_floppyDrive[otherDrive].m_spinning)
+	{
+		int status = GetFrame().FrameMessageBox(
+			"WARNING:\n"
+				"\n"
+				"\tAttempting to swap a disk while a drive is on\n"
+				"\t\t--> is NOT recommended <--\n"
+				"\tas this will most likely read/write incorrect data!\n"
+				"\n"
+				"Do you still wish to swap disks?",
+			"Trying to swap a disk while a drive is on ...",
+			MB_ICONWARNING | MB_YESNOCANCEL
+		);
+
+		if (status == IDNO || status == IDCANCEL)
+			return false;
+	}
+
+	FlushCurrentTrack(drive);
+	other.FlushCurrentTrack(otherDrive);
+
+	// Swap the whole floppy (image handle, track buffer, write-protect, names)
+	std::swap(m_floppyDrive[drive].m_disk, other.m_floppyDrive[otherDrive].m_disk);
+
+	// Force a re-read of the track for the new floppy (GH#543)
+	m_floppyDrive[drive].m_disk.m_trackimagedata = false;
+	other.m_floppyDrive[otherDrive].m_disk.m_trackimagedata = false;
+
+	SaveLastDiskImage(drive);
+	other.SaveLastDiskImage(otherDrive);
+	Snapshot_UpdatePath();
+
+	GetFrame().FrameRefreshStatus(DRAW_LEDS | DRAW_BUTTON_DRIVES);
+
+	return true;
+}
+
 //===========================================================================
 
 bool Disk2InterfaceCard::Get13SectorFirmware()

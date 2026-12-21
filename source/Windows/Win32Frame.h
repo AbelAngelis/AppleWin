@@ -20,7 +20,7 @@ class Video;
 #define  BUTTONY     0
 #define  BUTTONCX    45
 #define  BUTTONCY    45
-#define  BUTTONS     9
+#define  BUTTONS     11	// Total button ids (bitmaps); visible rows: see GetButtonRows()
 
 
 class Win32Frame : public FrameBase
@@ -108,7 +108,7 @@ private:
 	void DrawBitmapRect(HDC dc, int x, int y, LPRECT rect, HBITMAP bitmap);
 	void ProcessButtonClick(int button, bool bFromButtonUI = false);
 	bool ConfirmReboot(bool bFromButtonUI);
-	void ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive);
+	void ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive, const UINT slot = SLOT6);
 	void RelayEvent(UINT message, WPARAM wparam, LPARAM lparam);
 	void SetFullScreenMode();
 	void SetNormalMode();
@@ -126,6 +126,16 @@ private:
 	void FullScreenRevealCursor();
 	void GetWidthHeight(int& nWidth, int& nHeight);
 	void SetSlotUIOffsets();
+
+	// Toolbar layout: button ids (BTN_xxx) <-> visible rows
+	bool HasSlot5DriveButtons();
+	int  GetButtonRows();
+	int  GetButtonRow(int number);		// -1 if hidden
+	int  GetButtonFromRow(int row);		// -1 if none
+	int  GetButtonAtPoint(int x, int y);	// -1 if none
+	static bool IsDriveButton(int number);
+	static UINT GetDriveButtonSlot(int number);
+	static int  GetDriveButtonDrive(int number);
 
 		bool    g_bIsFullScreen;
 	bool g_bShowingCursor;
@@ -175,7 +185,7 @@ private:
 
 	HWND    tooltipwindow;
 	std::string driveTooltip;
-	enum { TTID_DRIVE1_BUTTON = 0, TTID_DRIVE2_BUTTON, TTID_SLOT6_TRK_SEC_INFO, TTID_SLOT5_TRK_SEC_INFO, TTID_MAX };
+	enum { TTID_DRIVE1_BUTTON = 0, TTID_DRIVE2_BUTTON, TTID_SLOT6_TRK_SEC_INFO, TTID_SLOT5_TRK_SEC_INFO, TTID_S5DRIVE1_BUTTON, TTID_S5DRIVE2_BUTTON, TTID_MAX };
 
 	int     viewportx;	// Default to Normal (non-FullScreen) mode
 	int     viewporty;	// Default to Normal (non-FullScreen) mode

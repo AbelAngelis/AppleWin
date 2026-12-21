@@ -45,6 +45,10 @@ enum AppMode_e
 #define  BTN_DEBUG         6
 #define  BTN_SETUP         7
 #define  BTN_LANGUAGE      8
+// Slot 5 Disk II drives: only shown (between DRIVESWAP and FULLSCR) when slot 5 has a Disk II.
+// NB. Ids 0-7 must stay as they are: F1-F8 map directly onto them.
+#define  BTN_S5DRIVE1      9
+#define  BTN_S5DRIVE2     10
 
 // TODO: Move to StringTable.h
 #define	TITLE_APPLE_2			"Apple II Emulator"

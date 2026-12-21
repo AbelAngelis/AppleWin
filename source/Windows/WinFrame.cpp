@@ -226,6 +226,8 @@ void Win32Frame::CreateGdiObjects()
 	buttonbitmap[BTN_DRIVE1   ] = (HBITMAP)LOADBUTTONBITMAP("DRIVE1_BUTTON");
 	buttonbitmap[BTN_DRIVE2   ] = (HBITMAP)LOADBUTTONBITMAP("DRIVE2_BUTTON");
 	buttonbitmap[BTN_DRIVESWAP] = (HBITMAP)LOADBUTTONBITMAP("DRIVESWAP_BUTTON");
+	buttonbitmap[BTN_S5DRIVE1 ] = (HBITMAP)LOADBUTTONBITMAP("DRIVE1_S5_BUTTON");
+	buttonbitmap[BTN_S5DRIVE2 ] = (HBITMAP)LOADBUTTONBITMAP("DRIVE2_S5_BUTTON");
 	buttonbitmap[BTN_FULLSCR  ] = (HBITMAP)LOADBUTTONBITMAP("FULLSCR_BUTTON");
 	buttonbitmap[BTN_DEBUG    ] = (HBITMAP)LOADBUTTONBITMAP("DEBUG_BUTTON");
 	buttonbitmap[BTN_SETUP    ] = (HBITMAP)LOADBUTTONBITMAP("SETUP_BUTTON");
@@ -321,11 +323,78 @@ void Win32Frame::DrawBitmapRect (HDC dc, int x, int y, LPRECT rect, HBITMAP bitm
 }
 
 //===========================================================================
+// Toolbar layout
+// . Ids BTN_HELP..BTN_LANGUAGE keep their values (F1-F8 map onto them)
+// . When slot 5 has a Disk II, its 2 drive buttons are shown after DRIVESWAP:
+//   HELP RUN D1 D2 SWAP S5D1 S5D2 FULLSCR DEBUG SETUP LANGUAGE
+
+bool Win32Frame::HasSlot5DriveButtons()
+{
+	return GetCardMgr().QuerySlot(SLOT5) == CT_Disk2;
+}
+
+// Visible order of the buttons (top to bottom)
+static const int kButtonOrderSlot5[] = { BTN_HELP, BTN_RUN, BTN_DRIVE1, BTN_DRIVE2, BTN_DRIVESWAP,
+	BTN_S5DRIVE1, BTN_S5DRIVE2,
+	BTN_FULLSCR, BTN_DEBUG, BTN_SETUP, BTN_LANGUAGE };
+static const int kButtonOrderNoSlot5[] = { BTN_HELP, BTN_RUN, BTN_DRIVE1, BTN_DRIVE2, BTN_DRIVESWAP,
+	BTN_FULLSCR, BTN_DEBUG, BTN_SETUP, BTN_LANGUAGE };
+
+int Win32Frame::GetButtonRows()
+{
+	return HasSlot5DriveButtons() ? (int)_countof(kButtonOrderSlot5) : (int)_countof(kButtonOrderNoSlot5);
+}
+
+int Win32Frame::GetButtonRow(int number)
+{
+	const int* order = HasSlot5DriveButtons() ? kButtonOrderSlot5 : kButtonOrderNoSlot5;
+	const int rows = GetButtonRows();
+	for (int row = 0; row < rows; row++)
+		if (order[row] == number)
+			return row;
+	return -1;
+}
+
+int Win32Frame::GetButtonFromRow(int row)
+{
+	if (row < 0 || row >= GetButtonRows())
+		return -1;
+
+	return HasSlot5DriveButtons() ? kButtonOrderSlot5[row] : kButtonOrderNoSlot5[row];
+}
+
+int Win32Frame::GetButtonAtPoint(int x, int y)
+{
+	if (x < buttonx || x > buttonx + BUTTONCX || y < buttony || y > buttony + GetButtonRows() * BUTTONCY)
+		return -1;
+
+	return GetButtonFromRow((y - buttony - 1) / BUTTONCY);
+}
+
+bool Win32Frame::IsDriveButton(int number)
+{
+	return number == BTN_DRIVE1 || number == BTN_DRIVE2 || number == BTN_S5DRIVE1 || number == BTN_S5DRIVE2;
+}
+
+UINT Win32Frame::GetDriveButtonSlot(int number)
+{
+	return (number == BTN_S5DRIVE1 || number == BTN_S5DRIVE2) ? SLOT5 : SLOT6;
+}
+
+int Win32Frame::GetDriveButtonDrive(int number)
+{
+	return (number == BTN_DRIVE2 || number == BTN_S5DRIVE2) ? DRIVE_2 : DRIVE_1;
+}
+
+//===========================================================================
 void Win32Frame::DrawButton (HDC passdc, int number) {
+  const int row = GetButtonRow(number);
+  if (row < 0)
+    return;	// hidden button (eg. slot 5 drives without a Disk II in slot 5)
   FrameReleaseDC();
   HDC dc = (passdc ? passdc : GetDC(g_hFrameWindow));
   int x  = buttonx;
-  int y  = buttony+number*BUTTONCY;
+  int y  = buttony+row*BUTTONCY;
   if (number == buttondown) {
     int loop = 0;
     while (loop++ < 3)
@@ -339,7 +408,7 @@ void Win32Frame::DrawButton (HDC passdc, int number) {
     RECT rect = {1,1,40,40};
     DrawBitmapRect(dc,x+3,y+3,&rect,buttonbitmap[number]);
   }
-  if ((number == BTN_DRIVE1) || (number == BTN_DRIVE2)) {
+  if (IsDriveButton(number)) {
     int  offset = (number == buttondown) << 1;
     RECT rect = {x+offset+3,
                  y+offset+31,
@@ -350,8 +419,9 @@ void Win32Frame::DrawButton (HDC passdc, int number) {
     SetTextAlign(dc,TA_CENTER | TA_TOP);
     SetBkMode(dc,TRANSPARENT);
 
-	LPCTSTR pszBaseName = (GetCardMgr().QuerySlot(SLOT6) == CT_Disk2)
-		? dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(SLOT6)).GetBaseName(number-BTN_DRIVE1).c_str()
+	const UINT driveSlot = GetDriveButtonSlot(number);
+	LPCTSTR pszBaseName = (GetCardMgr().QuerySlot(driveSlot) == CT_Disk2)
+		? dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(driveSlot)).GetBaseName(GetDriveButtonDrive(number)).c_str()
 		: "";
 
     ExtTextOut(dc,x+offset+22,rect.top,ETO_CLIPPED,&rect,
@@ -496,8 +566,8 @@ void Win32Frame::DrawFrameWindow (bool bPaintingWindow/*=false*/)
 		if (g_nViewportScale == 2 || GetVideo().HasVidHD())
 		{
 			const int x = buttonx + 1;
-			const int y = buttony + BUTTONS * BUTTONCY + 36;	// 36 = height of StatusArea
-			RECT rect = { x, y, x + BUTTONCX, y + BUTTONS * BUTTONCY + 22 };
+			const int y = buttony + GetButtonRows() * BUTTONCY + 36;	// 36 = height of StatusArea
+			RECT rect = { x, y, x + BUTTONCX, y + GetButtonRows() * BUTTONCY + 22 };
 
 			if (GetVideo().HasVidHD())
 			{
@@ -592,7 +662,7 @@ void Win32Frame::FrameDrawDiskLEDS( HDC passdc )
 	FrameReleaseDC();
 	HDC  dc     = (passdc ? passdc : GetDC(g_hFrameWindow));
 	const int x = buttonx;
-	const int y = buttony + BUTTONS * BUTTONCY + 1;
+	const int y = buttony + GetButtonRows() * BUTTONCY + 1;
 
 	if (g_bIsFullScreen)
 	{
@@ -722,7 +792,7 @@ void Win32Frame::CreateTrackSectorStrings(int track, int sector, std::string& st
 void Win32Frame::DrawTrackSector(HDC dc, UINT slot, int drive1Track, int drive1Sector, int drive2Track, int drive2Sector)
 {
 	const int x = buttonx;
-	const int y = buttony + BUTTONS * BUTTONCY + 1;
+	const int y = buttony + GetButtonRows() * BUTTONCY + 1;
 
 	const UINT yOffsetSlotNTrackInfo = (slot == SLOT6) ? yOffsetSlot6TrackInfo : yOffsetSlot5TrackInfo;
 	const UINT yOffsetSlotNSectorInfo = yOffsetSlotNTrackInfo + smallfontHeight;
@@ -772,7 +842,7 @@ void Win32Frame::FrameDrawDiskStatus( HDC passdc )
 	FrameReleaseDC();
 	HDC  dc     = (passdc ? passdc : GetDC(g_hFrameWindow));
 	const int x = buttonx;
-	const int y = buttony + BUTTONS * BUTTONCY + 1;
+	const int y = buttony + GetButtonRows() * BUTTONCY + 1;
 
 	SelectObject(dc,smallfont);
 	SetBkMode(dc,OPAQUE);
@@ -838,7 +908,7 @@ void Win32Frame::DrawStatusArea(HDC passdc, int drawflags)
 	FrameReleaseDC();
 	HDC  dc     = (passdc ? passdc : GetDC(g_hFrameWindow));
 	const int x = buttonx;
-	const int y = buttony + BUTTONS * BUTTONCY + 1;
+	const int y = buttony + GetButtonRows() * BUTTONCY + 1;
 	const bool bCaps = KeybGetCapsStatus();
 
 	Disk_Status_e eHardDriveStatus = DISK_STATUS_OFF;
@@ -986,6 +1056,8 @@ void Win32Frame::DrawStatusArea(HDC passdc, int drawflags)
 		{
 			DrawButton(dc, BTN_DRIVE1);
 			DrawButton(dc, BTN_DRIVE2);
+			DrawButton(dc, BTN_S5DRIVE1);	// no-op when hidden
+			DrawButton(dc, BTN_S5DRIVE2);
 		}
 	}
 
@@ -995,10 +1067,13 @@ void Win32Frame::DrawStatusArea(HDC passdc, int drawflags)
 
 //===========================================================================
 void Win32Frame::EraseButton (int number) {
+  const int row = GetButtonRow(number);
+  if (row < 0)
+    return;
   RECT rect;
   rect.left   = buttonx;
   rect.right  = rect.left+BUTTONCX;
-  rect.top    = buttony+number*BUTTONCY;
+  rect.top    = buttony+row*BUTTONCY;
   rect.bottom = rect.top+BUTTONCY;
 
 	InvalidateRect(g_hFrameWindow,&rect,1);
@@ -1162,13 +1237,34 @@ LRESULT Win32Frame::WndProc(
 
     case WM_DROPFILES:
 	{
+		POINT dropPoint;
+		DragQueryPoint((HDROP)wparam,&dropPoint);
+		const int iDropButton = GetButtonAtPoint(dropPoint.x, dropPoint.y);
+		if ((iDropButton == BTN_S5DRIVE1 || iDropButton == BTN_S5DRIVE2) && GetCardMgr().QuerySlot(SLOT5) == CT_Disk2)
+		{
+			// Dropped onto a slot 5 drive button: insert there (no reboot)
+			Disk2InterfaceCard& disk2Card = dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(SLOT5));
+			char filename[MAX_PATH];
+			DragQueryFile((HDROP)wparam,0,filename,sizeof(filename));
+			const int iDrive = GetDriveButtonDrive(iDropButton);
+			ImageError_e Error = disk2Card.InsertDisk(iDrive, filename, IMAGE_USE_FILES_WRITE_PROTECT_STATUS, IMAGE_DONT_CREATE);
+			if (Error == eIMAGE_ERROR_NONE)
+			{
+				if (!g_bIsFullScreen)
+					DrawButton((HDC)0, iDropButton);
+			}
+			else
+			{
+				disk2Card.NotifyInvalidImage(iDrive, filename, Error);
+			}
+		}
+		else
 		if (GetCardMgr().QuerySlot(SLOT6) == CT_Disk2)
 		{
 			Disk2InterfaceCard& disk2Card = dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(SLOT6));
 			char filename[MAX_PATH];
 			DragQueryFile((HDROP)wparam,0,filename,sizeof(filename));
-			POINT point;
-			DragQueryPoint((HDROP)wparam,&point);
+			POINT point = dropPoint;
 			RECT rect;
 			rect.left   = buttonx;
 			rect.right  = rect.left+BUTTONCX+1;
@@ -1470,11 +1566,10 @@ LRESULT Win32Frame::WndProc(
 	  {
         int x = LOWORD(lparam);
         int y = HIWORD(lparam);
-        if ((x >= buttonx) &&
-            (y >= buttony) &&
-            (y <= buttony+BUTTONS*BUTTONCY))
+        const int iClickedButton = GetButtonAtPoint(x, y);
+        if (iClickedButton != -1)
 		{
-          buttonactive = buttondown = (y-buttony-1)/BUTTONCY;
+          buttonactive = buttondown = iClickedButton;
           DrawButton((HDC)0,buttonactive);
           SetCapture(window);
         }
@@ -1558,11 +1653,7 @@ LRESULT Win32Frame::WndProc(
       // MSDN: "WM_MOUSEMOVE message" : Do not use the LOWORD or HIWORD macros to extract the x- and y- coordinates...
       int x = GET_X_LPARAM(lparam);
       int y = GET_Y_LPARAM(lparam);
-      int newover = (((x >= buttonx) &&
-                      (x <= buttonx+BUTTONCX) &&
-                      (y >= buttony) &&
-                      (y <= buttony+BUTTONS*BUTTONCY))
-                     ? (y-buttony-1)/BUTTONCY : -1);
+      int newover = GetButtonAtPoint(x, y);
       if (buttonactive != -1) {
         int newdown = (newover == buttonactive) ? buttonactive : -1;
         if (newdown != buttondown) {
@@ -1671,30 +1762,27 @@ LRESULT Win32Frame::WndProc(
 		if (((LPNMTTDISPINFO)lparam)->hdr.hwndFrom == tooltipwindow && ((LPNMTTDISPINFO)lparam)->hdr.code == TTN_GETDISPINFO)
 		{
 			LPNMTTDISPINFO pInfo = (LPNMTTDISPINFO)lparam;
-			if (pInfo->hdr.idFrom == TTID_DRIVE1_BUTTON || pInfo->hdr.idFrom == TTID_DRIVE2_BUTTON)
+			if (pInfo->hdr.idFrom == TTID_DRIVE1_BUTTON || pInfo->hdr.idFrom == TTID_DRIVE2_BUTTON
+				|| pInfo->hdr.idFrom == TTID_S5DRIVE1_BUTTON || pInfo->hdr.idFrom == TTID_S5DRIVE2_BUTTON)
 			{
 				SendMessage(pInfo->hdr.hwndFrom, TTM_SETMAXTIPWIDTH, 0, 150);
 
-				Disk2InterfaceCard* pDisk2Slot5 = NULL, * pDisk2Slot6 = NULL;
+				// Each drive button has its own tooltip: slot 6 buttons -> slot 6, slot 5 buttons -> slot 5
+				const bool isSlot5 = (pInfo->hdr.idFrom == TTID_S5DRIVE1_BUTTON || pInfo->hdr.idFrom == TTID_S5DRIVE2_BUTTON);
+				const UINT tipSlot = isSlot5 ? SLOT5 : SLOT6;
+				const int tipDrive = (pInfo->hdr.idFrom == TTID_DRIVE2_BUTTON || pInfo->hdr.idFrom == TTID_S5DRIVE2_BUTTON) ? DRIVE_2 : DRIVE_1;
 
-				if (GetCardMgr().QuerySlot(SLOT5) == CT_Disk2)
-					pDisk2Slot5 = dynamic_cast<Disk2InterfaceCard*>(GetCardMgr().GetObj(SLOT5));
-				if (GetCardMgr().QuerySlot(SLOT6) == CT_Disk2)
-					pDisk2Slot6 = dynamic_cast<Disk2InterfaceCard*>(GetCardMgr().GetObj(SLOT6));
+				std::string name;
+				if (GetCardMgr().QuerySlot(tipSlot) == CT_Disk2)
+					name = dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(tipSlot)).GetFullDiskFilename(tipDrive);
 
-				std::string slot5 = pDisk2Slot5 ? pDisk2Slot5->GetFullDiskFilename((int)(pInfo->hdr.idFrom)) : "";
-				std::string slot6 = pDisk2Slot6 ? pDisk2Slot6->GetFullDiskFilename((int)(pInfo->hdr.idFrom)) : "";
-
-				if (pDisk2Slot5)
+				if (HasSlot5DriveButtons())
 				{
-					if (slot6.empty()) slot6 = "<empty>";
-					if (slot5.empty()) slot5 = "<empty>";
-					slot6 = std::string("Slot6: ") + slot6;
-					slot5 = std::string("Slot5: ") + slot5;
+					if (name.empty()) name = "<empty>";
+					name = std::string(isSlot5 ? "Slot5: " : "Slot6: ") + name;
 				}
 
-				std::string join = (!slot6.empty() && !slot5.empty()) ? "\n" : "";
-				driveTooltip = slot6 + join + slot5;
+				driveTooltip = name;
 				pInfo->lpszText = (LPTSTR)driveTooltip.c_str();
 			}
 			else if (pInfo->hdr.idFrom == TTID_SLOT6_TRK_SEC_INFO || pInfo->hdr.idFrom == TTID_SLOT5_TRK_SEC_INFO)
@@ -1791,13 +1879,11 @@ LRESULT Win32Frame::WndProc(
 			int x = LOWORD(lparam);
 			int y = HIWORD(lparam);
 
-			if ((x >= buttonx) &&
-				(y >= buttony) &&
-				(y <= buttony+BUTTONS*BUTTONCY))
+			const int iButton = GetButtonAtPoint(x, y);
+			if (iButton != -1)
 			{
-				const int iButton = (y-buttony-1)/BUTTONCY;
-				const int iDrive = iButton - BTN_DRIVE1;
-				if ((iButton == BTN_DRIVE1) || (iButton == BTN_DRIVE2))
+				const int iDrive = GetDriveButtonDrive(iButton);
+				if (IsDriveButton(iButton))
 				{
 					{
 						RECT  rect;		// client area
@@ -1814,7 +1900,7 @@ LRESULT Win32Frame::WndProc(
 						// area, execute the application-defined function
 						// that displays the shortcut menu.
 						if (PtInRect((LPRECT) &rect, pt))
-							ProcessDiskPopupMenu( window, pt, iDrive );
+							ProcessDiskPopupMenu( window, pt, iDrive, GetDriveButtonSlot(iButton) );
                 	}
 
 					FrameRefreshStatus(DRAW_LEDS | DRAW_BUTTON_DRIVES | DRAW_DISK_STATUS);
@@ -2103,11 +2189,16 @@ void Win32Frame::ProcessButtonClick(int button, bool bFromButtonUI /*=false*/)
 
     case BTN_DRIVE1:
     case BTN_DRIVE2:
-		if (GetCardMgr().QuerySlot(SLOT6) == CT_Disk2)
+    case BTN_S5DRIVE1:
+    case BTN_S5DRIVE2:
 		{
-			dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(SLOT6)).UserSelectNewDiskImage(button-BTN_DRIVE1);
-			if (!g_bIsFullScreen)
-				DrawButton((HDC)0,button);
+			const UINT driveSlot = GetDriveButtonSlot(button);
+			if (GetCardMgr().QuerySlot(driveSlot) == CT_Disk2)
+			{
+				dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(driveSlot)).UserSelectNewDiskImage(GetDriveButtonDrive(button));
+				if (!g_bIsFullScreen)
+					DrawButton((HDC)0,button);
+			}
 		}
 		break;
 
@@ -2158,7 +2249,7 @@ void Win32Frame::ProcessButtonClick(int button, bool bFromButtonUI /*=false*/)
     case BTN_LANGUAGE:
       {
 		  // Menu with the languages, opening to the left of the button
-		  POINT pt = { buttonx, buttony + BTN_LANGUAGE * BUTTONCY };
+		  POINT pt = { buttonx, buttony + GetButtonRow(BTN_LANGUAGE) * BUTTONCY };
 		  ClientToScreen(g_hFrameWindow, &pt);
 		  if (Lang::ShowLanguageMenu(g_hFrameWindow, pt.x, pt.y))
 		  {
@@ -2180,14 +2271,14 @@ void Win32Frame::ProcessButtonClick(int button, bool bFromButtonUI /*=false*/)
 // http://msdn.microsoft.com/library/default.asp?url=/library/en-us/winui/winui/windowsuserinterface/resources/menus/usingmenus.asp
 // http://www.codeproject.com/menu/MenusForBeginners.asp?df=100&forumid=67645&exp=0&select=903061
 
-void Win32Frame::ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive)
+void Win32Frame::ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive, const UINT slot/*=SLOT6*/)
 {
-	if (GetCardMgr().QuerySlot(SLOT6) != CT_Disk2)
+	if (GetCardMgr().QuerySlot(slot) != CT_Disk2)
 		return;
 
 	SoundCore_SetFade(FADE_OUT);
 
-	Disk2InterfaceCard& disk2Card = dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(SLOT6));
+	Disk2InterfaceCard& disk2Card = dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(slot));
 
 	// This is the default installation path of CiderPress. 
 	// It shall not be left blank, otherwise  an explorer window will be open.
@@ -2284,6 +2375,7 @@ void Win32Frame::ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive)
 	if (bIsDriveEmpty)
 	{
 		EnableMenuItem(hmenu, ID_DISKMENU_EJECT, MF_GRAYED);
+		EnableMenuItem(hmenu, ID_DISKMENU_OPEN_LOCATION, MF_GRAYED);
 	}
 
 	if (bIsProtected)
@@ -2349,7 +2441,8 @@ void Win32Frame::ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive)
 		int recentPos = -1;
 		for (int i = 0; i < GetMenuItemCount(hmenuTrackPopup); i++)
 		{
-			if (GetSubMenu(hmenuTrackPopup, i))
+			// The "Open recent" submenu is the one holding the "(empty)" placeholder
+			if (GetSubMenu(hmenuTrackPopup, i) && GetMenuItemID(GetSubMenu(hmenuTrackPopup, i), 0) == ID_DISKMENU_RECENT_EMPTY)
 			{
 				hmenuRecent = GetSubMenu(hmenuTrackPopup, i);
 				recentPos = i;
@@ -2406,6 +2499,51 @@ void Win32Frame::ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive)
 		}
 	}
 
+	// Drives in slots other than the standard slot 6: "Swap with" submenu listing every other Disk II drive
+	struct SwapTarget { UINT slot; int drive; };
+	std::vector<SwapTarget> swapTargets;
+	if (slot != SLOT6)
+	{
+		HMENU hmenuSwap = CreatePopupMenu();
+		for (UINT s = SLOT1; s < NUM_SLOTS; s++)
+		{
+			if (GetCardMgr().QuerySlot(s) != CT_Disk2)
+				continue;
+			Disk2InterfaceCard& otherCard = dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(s));
+			for (int d = DRIVE_1; d < NUM_DRIVES; d++)
+			{
+				if (s == slot && d == iDrive)
+					continue;
+
+				std::wstring label = Lang::TextW("disk.swap.target");	// "Slot %d, Drive %d"
+				size_t pos = label.find(L"%d");
+				if (pos != std::wstring::npos) label.replace(pos, 2, std::to_wstring(s));
+				pos = label.find(L"%d");
+				if (pos != std::wstring::npos) label.replace(pos, 2, std::to_wstring(d + 1));
+
+				const std::string name = otherCard.GetBaseName(d);
+				label += L"\t" + (name.empty() ? Lang::TextW("(empty)") : Lang::Utf8ToWide(Lang::AcpToUtf8(name)));
+
+				AppendMenuW(hmenuSwap, MF_STRING, ID_DISKMENU_SWAP_FIRST + (int)swapTargets.size(), label.c_str());
+				swapTargets.push_back({ s, d });
+			}
+		}
+
+		// Insert after "Open file location"
+		int insertPos = -1;
+		for (int i = 0; i < GetMenuItemCount(hmenuTrackPopup); i++)
+		{
+			if (GetMenuItemID(hmenuTrackPopup, i) == ID_DISKMENU_OPEN_LOCATION)
+			{
+				insertPos = i + 1;
+				break;
+			}
+		}
+		const UINT swapFlags = MF_BYPOSITION | MF_POPUP | MF_STRING | (swapTargets.empty() ? MF_GRAYED : 0);
+		InsertMenuW(hmenuTrackPopup, insertPos, swapFlags, (UINT_PTR)hmenuSwap, Lang::TextW("S&wap with").c_str());
+		// NB. hmenuSwap is destroyed with hmenu (DestroyMenu is recursive)
+	}
+
 	// Draw and track the shortcut menu.
 	int iCommand = TrackPopupMenu(
 		hmenuTrackPopup
@@ -2440,6 +2578,40 @@ void Win32Frame::ProcessDiskPopupMenu(HWND hwnd, POINT pt, const int iDrive)
 			question.replace(pos, 2, iDrive == DRIVE_1 ? L"1" : L"2");
 		if (MessageBoxW(hwnd, question.c_str(), Lang::TextW("disk.recent.title").c_str(), MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON2) == IDYES)
 			Disk2InterfaceCard::ClearRecentDisks(iDrive);
+	}
+	else
+	if (iCommand == ID_DISKMENU_OPEN_LOCATION)
+	{
+		// Explorer with the image selected (or its folder, if the file has gone)
+		const std::wstring pathname = Lang::Utf8ToWide(Lang::AcpToUtf8(disk2Card.DiskGetFullPathName(iDrive)));
+		if (!pathname.empty())
+		{
+			if (GetFileAttributesW(pathname.c_str()) != INVALID_FILE_ATTRIBUTES)
+			{
+				const std::wstring args = L"/select,\"" + pathname + L"\"";
+				ShellExecuteW(hwnd, L"open", L"explorer.exe", args.c_str(), NULL, SW_SHOWNORMAL);
+			}
+			else
+			{
+				const size_t slash = pathname.find_last_of(L"\\/");
+				if (slash != std::wstring::npos)
+					ShellExecuteW(hwnd, L"open", pathname.substr(0, slash).c_str(), NULL, NULL, SW_SHOWNORMAL);
+			}
+		}
+	}
+	else
+	if (iCommand >= ID_DISKMENU_SWAP_FIRST && iCommand < ID_DISKMENU_SWAP_FIRST + (int)swapTargets.size())
+	{
+		const SwapTarget& target = swapTargets[iCommand - ID_DISKMENU_SWAP_FIRST];
+		Disk2InterfaceCard& otherCard = dynamic_cast<Disk2InterfaceCard&>(GetCardMgr().GetRef(target.slot));
+		disk2Card.DriveSwapWithCard(iDrive, otherCard, target.drive);
+		FrameRefreshStatus(DRAW_LEDS | DRAW_BUTTON_DRIVES | DRAW_DISK_STATUS);
+	}
+	else
+	if (iCommand == ID_DISKMENU_OPEN_IMAGE)
+	{
+		// Same as a left-click on the drive button
+		disk2Card.UserSelectNewDiskImage(iDrive);
 	}
 	else
 	if (iCommand == ID_DISKMENU_EJECT)
@@ -3048,12 +3220,25 @@ void Win32Frame::SetupTooltipControls()
 	toolinfo.rect.bottom = toolinfo.rect.top+BUTTONCY;
 	SendMessage(tooltipwindow, TTM_ADDTOOL, 0, (LPARAM)&toolinfo);
 
+	if (HasSlot5DriveButtons())
+	{
+		toolinfo.uId = TTID_S5DRIVE1_BUTTON;
+		toolinfo.rect.top    = BUTTONY+GetButtonRow(BTN_S5DRIVE1)*BUTTONCY+1;
+		toolinfo.rect.bottom = toolinfo.rect.top+BUTTONCY;
+		SendMessage(tooltipwindow, TTM_ADDTOOL, 0, (LPARAM)&toolinfo);
+
+		toolinfo.uId = TTID_S5DRIVE2_BUTTON;
+		toolinfo.rect.top    = BUTTONY+GetButtonRow(BTN_S5DRIVE2)*BUTTONCY+1;
+		toolinfo.rect.bottom = toolinfo.rect.top+BUTTONCY;
+		SendMessage(tooltipwindow, TTM_ADDTOOL, 0, (LPARAM)&toolinfo);
+	}
+
 	if (g_nViewportScale > 1)
 	{
 		if (GetCardMgr().QuerySlot(SLOT6) == CT_Disk2)
 		{
 			toolinfo.uId = TTID_SLOT6_TRK_SEC_INFO;
-			toolinfo.rect.top = BUTTONY + BUTTONS * BUTTONCY + 1 + yOffsetSlot6TrackInfo;
+			toolinfo.rect.top = BUTTONY + GetButtonRows() * BUTTONCY + 1 + yOffsetSlot6TrackInfo;
 			toolinfo.rect.bottom = toolinfo.rect.top + smallfontHeight * 2;
 			SendMessage(tooltipwindow, TTM_ADDTOOL, 0, (LPARAM)&toolinfo);
 		}
@@ -3061,7 +3246,7 @@ void Win32Frame::SetupTooltipControls()
 		if (GetCardMgr().QuerySlot(SLOT5) == CT_Disk2)
 		{
 			toolinfo.uId = TTID_SLOT5_TRK_SEC_INFO;
-			toolinfo.rect.top = BUTTONY + BUTTONS * BUTTONCY + 1 + yOffsetSlot5TrackInfo;
+			toolinfo.rect.top = BUTTONY + GetButtonRows() * BUTTONCY + 1 + yOffsetSlot5TrackInfo;
 			toolinfo.rect.bottom = toolinfo.rect.top + smallfontHeight * 2;
 			SendMessage(tooltipwindow, TTM_ADDTOOL, 0, (LPARAM)&toolinfo);
 		}
@@ -3081,7 +3266,7 @@ void Win32Frame::GetWidthHeight(int& nWidth, int& nHeight)
 	// The button column (and the drive status below it) must fit, even at 1x
 	const int kStatusAreaHeight = 34;
 	const int nClientHeight = g_nViewportCY + VIEWPORTY*2;
-	const int nButtonsHeight = BUTTONY + BUTTONS*BUTTONCY + kStatusAreaHeight;
+	const int nButtonsHeight = BUTTONY + GetButtonRows()*BUTTONCY + kStatusAreaHeight;
 	nHeight = (nClientHeight > nButtonsHeight ? nClientHeight : nButtonsHeight)
 						    + (GetSystemMetrics(SM_CYFIXEDFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER)) * 2	// NB. No SM_CYPADDEDBORDER
 						    + GetSystemMetrics(SM_CYCAPTION);

@@ -315,6 +315,9 @@
 #define ID_DISKMENU_FORMAT_DOS33_DISK        40025
 #define ID_DISKMENU_RECENT_CLEAR             40026
 #define ID_DISKMENU_RECENT_EMPTY             40027
+#define ID_DISKMENU_OPEN_LOCATION            40028
+#define ID_DISKMENU_OPEN_IMAGE               40040
+#define ID_DISKMENU_SWAP_FIRST               40041	// 14 ids: 40041..40054 (slot 1-7, drive 1-2)
 #define ID_DISKMENU_RECENT_FIRST             40030	// 10 ids: 40030..40039
 
 // Next default values for new objects
@@ -323,7 +326,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NO_MFC                     1
 #define _APS_NEXT_RESOURCE_VALUE        181
-#define _APS_NEXT_COMMAND_VALUE         40040
+#define _APS_NEXT_COMMAND_VALUE         40055
 #define _APS_NEXT_CONTROL_VALUE         1228
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
