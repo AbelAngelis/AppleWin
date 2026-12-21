@@ -39,6 +39,7 @@ public:
 	void SaveStateUpdate();
 	bool SaveStateSelectImage(HWND hWindow, const char* pszTitle, bool bSave, const std::string& initialDir = "", const std::string& initialName = "");
 	bool SaveStateWithOptions(HWND hWindow, bool silent);
+	std::string SaveStateFolder();
 	bool SelectLastSavedState();
 	void PostMsgAfterClose(HWND hWnd, PAGETYPE page);
 

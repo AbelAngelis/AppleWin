@@ -38,6 +38,7 @@ private:
 	void InitSaveStateOptions(HWND hWnd);
 	void ReadSaveStateOptions(HWND hWnd);
 	void BrowseSaveStateFolder(HWND hWnd);
+	void OpenSaveStateFolder(HWND hWnd);
 
 	SaveStateOptions m_saveStateOptions;	// Save State: folder, name, numbering
 	eApple2Type GetCloneType(uint32_t NewMenuItem);

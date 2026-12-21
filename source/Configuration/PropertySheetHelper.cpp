@@ -354,19 +354,26 @@ namespace
 	}
 }
 
-// Chooses the file from the Save State options (folder, name, numbering):
-// F11 and "Save State" open the Save dialog with it, Ctrl+F11 (silent) saves directly
-bool CPropertySheetHelper::SaveStateWithOptions(HWND hWindow, bool silent)
+// The Save State folder: the Advanced tab's default folder, else the current save-state file's folder
+// (which follows the disk image), else the current folder. Ends with a path separator.
+std::string CPropertySheetHelper::SaveStateFolder()
 {
-	const SaveStateOptions options = SaveStateOptions_Load();
-
-	std::string folder = options.folder;
+	std::string folder = SaveStateOptions_Load().folder;
 	if (folder.empty())
 		folder = Snapshot_GetPath();
 	if (folder.empty())
 		folder = g_sCurrentDir;
 	if (!folder.empty() && folder.back() != PATH_SEPARATOR)
 		folder += PATH_SEPARATOR;
+	return folder;
+}
+
+// Chooses the file from the Save State options (folder, name, numbering):
+// F11 and "Save State" open the Save dialog with it, Ctrl+F11 (silent) saves directly
+bool CPropertySheetHelper::SaveStateWithOptions(HWND hWindow, bool silent)
+{
+	const SaveStateOptions options = SaveStateOptions_Load();
+	const std::string folder = SaveStateFolder();
 
 	// Name: the chosen one, else the typed name, else the disk in drive 1
 	std::string base;

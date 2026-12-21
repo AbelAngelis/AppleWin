@@ -110,6 +110,9 @@ INT_PTR CPageAdvanced::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, L
 		case IDC_SAVESTATE_FOLDER_BROWSE:
 			BrowseSaveStateFolder(hWnd);
 			break;
+		case IDC_SAVESTATE_FOLDER_OPEN:
+			OpenSaveStateFolder(hWnd);
+			break;
 		case IDC_SAVESTATE_NAMEMODE:
 			if (HIWORD(wparam) == CBN_SELCHANGE)
 				EnableWindow(GetDlgItem(hWnd, IDC_SAVESTATE_TYPEDNAME), SendDlgItemMessage(hWnd, IDC_SAVESTATE_NAMEMODE, CB_GETCURSEL, 0, 0) == SS_NAME_TYPED);
@@ -231,6 +234,28 @@ void CPageAdvanced::BrowseSaveStateFolder(HWND hWnd)
 	if (SHGetPathFromIDListW(pidl, path))
 		SetDlgItemTextW(hWnd, IDC_SAVESTATE_FOLDER, path);
 	CoTaskMemFree(pidl);
+}
+
+// Opens the Save State folder in Explorer: the one typed above, else where Save State would save
+void CPageAdvanced::OpenSaveStateFolder(HWND hWnd)
+{
+	char buf[MAX_PATH] = "";
+	GetDlgItemTextA(hWnd, IDC_SAVESTATE_FOLDER, buf, MAX_PATH);
+	std::string folder = buf;
+	if (folder.empty())
+		folder = Snapshot_GetPath();
+	if (folder.empty())
+		folder = g_sCurrentDir;
+
+	const DWORD attr = GetFileAttributesA(folder.c_str());
+	if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY))
+	{
+		const std::wstring text = Lang::TextW("ss.folder.notfound") + L"\n\n" + Lang::Utf8ToWide(Lang::AcpToUtf8(folder));
+		MessageBoxW(hWnd, text.c_str(), L"AppleWin", MB_ICONWARNING | MB_OK);
+		return;
+	}
+
+	ShellExecuteA(hWnd, "open", folder.c_str(), NULL, NULL, SW_SHOWNORMAL);
 }
 
 //

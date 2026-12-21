@@ -97,7 +97,8 @@ bool CPropertySheet::SaveStateSelectImage(HWND hWindow, bool bSave)
 		return m_PropertySheetHelper.SaveStateWithOptions(hWindow, false);	// folder, name and numbering from the Advanced tab
 
 	if(m_PropertySheetHelper.SaveStateSelectImage(hWindow, bSave ? "Select Save State file"
-																 : "Select Load State file", bSave))
+																 : "Select Load State file", bSave,
+												  m_PropertySheetHelper.SaveStateFolder()))	// Same folder as F11
 	{
 		m_PropertySheetHelper.SaveStateUpdate();
 		return true;
