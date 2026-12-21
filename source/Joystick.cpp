@@ -45,6 +45,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "YamlHelper.h"
 #include "Interface.h"
 #include "CopyProtectionDongles.h"
+#include "Keyboard.h"
+#include "JoystickMap.h"
 
 enum {DEVICE_NONE=0, DEVICE_JOYSTICK, DEVICE_KEYBOARD, DEVICE_MOUSE, DEVICE_JOYSTICK_THUMBSTICK2};
 
@@ -115,6 +117,51 @@ static bool g_bHookAltKeys = true;
 static int JOYSTICK_1 = -1;
 static int JOYSTICK_2 = -1;
 
+// Button mapping of each PC controller (see JoystickMap.h); [0] = PC Joystick #1, [1] = PC Joystick #2
+static uint32_t g_joyMapMask[JN_NUM][JM_NUM] = { { JOY_BUTTON1, JOY_BUTTON2 }, { JOY_BUTTON1, JOY_BUTTON2 } };
+static UINT g_joyMapPov[JN_NUM] = { JM_POV_STICK, JM_POV_STICK };
+static UINT g_joyMapDeadZone[JN_NUM] = { 0, 0 };
+static bool g_joyHasPov[JN_NUM] = { false, false };
+static bool g_joyMapDialogOpen = false;	// while mapping, controller buttons send no keys
+
+enum { POV_UP = JM_POV_DIR_UP, POV_RIGHT = JM_POV_DIR_RIGHT, POV_DOWN = JM_POV_DIR_DOWN, POV_LEFT = JM_POV_DIR_LEFT };
+
+static bool ReadJoystick(int device, JOYINFOEX& info)
+{
+	if (device < 0)
+		return false;
+
+	memset(&info, 0, sizeof(info));
+	info.dwSize = sizeof(info);
+	info.dwFlags = JOY_RETURNALL | JOY_RETURNPOVCTS;
+	return joyGetPosEx(device, &info) == JOYERR_NOERROR;
+}
+
+// Directions of the POV hat (none if the controller has no POV: it may report "up" all the time)
+static UINT PovDirections(UINT joyNum, DWORD pov)
+{
+	return g_joyHasPov[joyNum] ? JoyMapPovDirections(pov) : 0;
+}
+
+static int ApplyDeadZone(int pos, UINT deadZone)
+{
+	if (deadZone && abs(2 * pos - (int)PDL_MAX) < (int)(deadZone * PDL_MAX / 100))
+		return PDL_CENTRAL;
+	return pos;
+}
+
+static void ApplyPovToStick(UINT joyNum, DWORD pov)
+{
+	if (g_joyMapPov[joyNum] != JM_POV_STICK)
+		return;
+
+	const UINT directions = PovDirections(joyNum, pov);
+	if (directions & POV_LEFT)  xpos[joyNum] = PDL_MIN;
+	if (directions & POV_RIGHT) xpos[joyNum] = PDL_MAX;
+	if (directions & POV_UP)    ypos[joyNum] = PDL_MIN;
+	if (directions & POV_DOWN)  ypos[joyNum] = PDL_MAX;
+}
+
 //===========================================================================
 
 void JoySetHookAltKeys(bool hook)
@@ -143,20 +190,29 @@ static void CheckJoystick0()
   if ((currtime-lastcheck >= 10) || joybutton[0] || joybutton[1])
   {
     lastcheck = currtime;
-    JOYINFO info;
-    if (joyGetPos(JOYSTICK_1,&info) == JOYERR_NOERROR)
+    JOYINFOEX info;
+    if (ReadJoystick(JOYSTICK_1, info))
 	{
-      joybutton[0] = ((info.wButtons & JOY_BUTTON1) != 0);
+      joybutton[0] = ((info.dwButtons & g_joyMapMask[JN_JOYSTICK0][JM_BUTTON0]) != 0);
       if (joyinfo[joytype[1]] == DEVICE_NONE)	// Only consider 2nd button if NOT emulating a 2nd Apple joystick
-        joybutton[1] = ((info.wButtons & JOY_BUTTON2) != 0);
+        joybutton[1] = ((info.dwButtons & g_joyMapMask[JN_JOYSTICK0][JM_BUTTON1]) != 0);
 
-      xpos[0] = (info.wXpos-joysubx[0]) >> joyshrx[0];
-      ypos[0] = (info.wYpos-joysuby[0]) >> joyshry[0];
+      xpos[0] = ApplyDeadZone(((int)info.dwXpos-joysubx[0]) >> joyshrx[0], g_joyMapDeadZone[JN_JOYSTICK0]);
+      ypos[0] = ApplyDeadZone(((int)info.dwYpos-joysuby[0]) >> joyshry[0], g_joyMapDeadZone[JN_JOYSTICK0]);
 
 	  // NB. This does not work for analogue joysticks (not self-centreing) - except if Trim=0
 	  if(xpos[0] == 127 || xpos[0] == 128) xpos[0] += g_nPdlTrimX;
 	  if(ypos[0] == 127 || ypos[0] == 128) ypos[0] += g_nPdlTrimY;
+
+	  ApplyPovToStick(JN_JOYSTICK0, info.dwPOV);
     }
+	else
+	{
+	  // Controller unplugged: never leave a button held down
+	  joybutton[0] = false;
+	  if (joyinfo[joytype[1]] == DEVICE_NONE)
+	    joybutton[1] = false;
+	}
   }
 }
 
@@ -167,40 +223,51 @@ static void CheckJoystick1()
   if ((currtime-lastcheck >= 10) || joybutton[2])
   {
     lastcheck = currtime;
-    JOYINFO info;
-    MMRESULT result = JOYERR_NOERROR;
-    if (joyinfo[joytype[1]] == DEVICE_JOYSTICK_THUMBSTICK2)
+    const bool thumbstick2 = (joyinfo[joytype[1]] == DEVICE_JOYSTICK_THUMBSTICK2);
+    JOYINFOEX info;
+    bool pressed = false;
+    DWORD x = 0, y = 0;
+    bool ok = false;
+    if (thumbstick2)
     {
       // Use results of joystick 1 thumbstick 2 and button 2 for joystick 1 and button 1
-      JOYINFOEX infoEx;
-      infoEx.dwSize = sizeof(infoEx);
-      infoEx.dwFlags = JOY_RETURNBUTTONS | JOY_RETURNZ | JOY_RETURNR;
-      result = joyGetPosEx(JOYSTICK_1, &infoEx);
-      if (result == JOYERR_NOERROR)
-      {
-        info.wButtons = (infoEx.dwButtons & JOY_BUTTON2) ? JOY_BUTTON1 : 0;
-        info.wXpos = infoEx.dwZpos;
-        info.wYpos = infoEx.dwRpos;
-      }
+      ok = ReadJoystick(JOYSTICK_1, info);
+      pressed = (info.dwButtons & JOY_BUTTON2) != 0;
+      x = info.dwZpos;
+      y = info.dwRpos;
     }
 	else
 	{
-	  result = joyGetPos(JOYSTICK_2, &info);	// NB. joyGetPos(-1, &info) returns JOYERR_PARMS (bad parameters)
+      ok = ReadJoystick(JOYSTICK_2, info);
+      pressed = (info.dwButtons & g_joyMapMask[JN_JOYSTICK1][JM_BUTTON0]) != 0;
+      x = info.dwXpos;
+      y = info.dwYpos;
 	}
 
-	if (result == JOYERR_NOERROR)
+	if (ok)
 	{
-      joybutton[2] = ((info.wButtons & JOY_BUTTON1) != 0);
+      joybutton[2] = pressed;
       if(joyinfo[joytype[1]] != DEVICE_NONE)
-        joybutton[1] = ((info.wButtons & JOY_BUTTON1) != 0);	// Re-map this button when emulating a 2nd Apple joystick
+        joybutton[1] = pressed;	// Re-map this button when emulating a 2nd Apple joystick
 
-      xpos[1] = (info.wXpos-joysubx[1]) >> joyshrx[1];
-      ypos[1] = (info.wYpos-joysuby[1]) >> joyshry[1];
+      const UINT deadZone = thumbstick2 ? 0 : g_joyMapDeadZone[JN_JOYSTICK1];
+      xpos[1] = ApplyDeadZone(((int)x-joysubx[1]) >> joyshrx[1], deadZone);
+      ypos[1] = ApplyDeadZone(((int)y-joysuby[1]) >> joyshry[1], deadZone);
 
 	  // NB. This does not work for analogue joysticks (not self-centreing) - except if Trim=0
 	  if(xpos[1] == 127 || xpos[1] == 128) xpos[1] += g_nPdlTrimX;
 	  if(ypos[1] == 127 || ypos[1] == 128) ypos[1] += g_nPdlTrimY;
+
+	  if (!thumbstick2)
+	    ApplyPovToStick(JN_JOYSTICK1, info.dwPOV);
     }
+	else
+	{
+	  // Controller unplugged: never leave a button held down
+	  joybutton[2] = false;
+	  if(joyinfo[joytype[1]] != DEVICE_NONE)
+	    joybutton[1] = false;
+	}
   }
 }
 
@@ -209,7 +276,7 @@ static void CheckJoystick1()
 //
 
 //===========================================================================
-void JoyInitialize()
+static void DetectJoysticks()
 {
 	//
 	// Detect First and Second connected JOYSTICK in WinMM API. JOYSTICKID1 == 0 but is not always the first connected joystick.
@@ -242,6 +309,123 @@ void JoyInitialize()
 		JOYSTICK_1 = i;
 		firstFound = true;
 	}
+}
+
+static bool DeviceHasPov(int device)
+{
+	JOYCAPS caps;
+	return device >= 0 && joyGetDevCaps(device, &caps, sizeof(JOYCAPS)) == JOYERR_NOERROR && (caps.wCaps & JOYCAPS_HASPOV);
+}
+
+void JoyMapReload()
+{
+	for (UINT n = 0; n < JN_NUM; n++)
+	{
+		JoyMapSettings settings;
+		JoyMapLoad(n, settings);
+		for (UINT a = 0; a < JM_NUM; a++)
+			g_joyMapMask[n][a] = JoyMapParseButtons(settings.buttons[a]);
+		g_joyMapPov[n] = settings.povMode;
+		g_joyMapDeadZone[n] = settings.deadZone;
+	}
+
+	g_joyHasPov[JN_JOYSTICK0] = DeviceHasPov(JOYSTICK_1);
+	g_joyHasPov[JN_JOYSTICK1] = DeviceHasPov(JOYSTICK_2);
+}
+
+void JoyMapSetDialogOpen(bool open)
+{
+	g_joyMapDialogOpen = open;
+}
+
+// Keys sent by mapped controller buttons (and by the POV hat when it is set to the arrow keys).
+// Called once per emulation frame: a key is sent once when its button goes down (no auto-repeat).
+void JoyUpdate()
+{
+	enum { KEY_SPACE = 1 << 0, KEY_RETURN = 1 << 1, KEY_ESCAPE = 1 << 2, KEY_ARROWS_SHIFT = 4 };
+	static UINT lastKeys[JN_NUM] = { 0, 0 };
+	static uint32_t lastCheck = 0;
+
+	const uint32_t now = GetTickCount();
+	if (now - lastCheck < 10)
+		return;
+	lastCheck = now;
+
+	for (UINT n = 0; n < JN_NUM; n++)
+	{
+		const int device = (n == JN_JOYSTICK0) ? JOYSTICK_1 : JOYSTICK_2;
+		const bool usingDevice = (joyinfo[joytype[n]] == DEVICE_JOYSTICK);
+		const bool wantsKeys = g_joyMapMask[n][JM_SPACE] || g_joyMapMask[n][JM_RETURN] || g_joyMapMask[n][JM_ESCAPE] || g_joyMapPov[n] == JM_POV_ARROWS;
+
+		UINT keys = 0;
+		JOYINFOEX info;
+		if (usingDevice && wantsKeys && ReadJoystick(device, info))
+		{
+			if (info.dwButtons & g_joyMapMask[n][JM_SPACE])  keys |= KEY_SPACE;
+			if (info.dwButtons & g_joyMapMask[n][JM_RETURN]) keys |= KEY_RETURN;
+			if (info.dwButtons & g_joyMapMask[n][JM_ESCAPE]) keys |= KEY_ESCAPE;
+			if (g_joyMapPov[n] == JM_POV_ARROWS)
+				keys |= PovDirections(n, info.dwPOV) << KEY_ARROWS_SHIFT;
+		}
+
+		const UINT wentDown = keys & ~lastKeys[n];
+		lastKeys[n] = keys;
+		if (!wentDown || g_joyMapDialogOpen)
+			continue;
+
+		if (wentDown & KEY_SPACE)  KeybQueueKeypress(' ', ASCII);
+		if (wentDown & KEY_RETURN) KeybQueueKeypress(0x0D, ASCII);
+		if (wentDown & KEY_ESCAPE) KeybQueueKeypress(0x1B, ASCII);
+		if (wentDown & (POV_UP << KEY_ARROWS_SHIFT))    KeybQueueKeypress(VK_UP, NOT_ASCII);
+		if (wentDown & (POV_RIGHT << KEY_ARROWS_SHIFT)) KeybQueueKeypress(VK_RIGHT, NOT_ASCII);
+		if (wentDown & (POV_DOWN << KEY_ARROWS_SHIFT))  KeybQueueKeypress(VK_DOWN, NOT_ASCII);
+		if (wentDown & (POV_LEFT << KEY_ARROWS_SHIFT))  KeybQueueKeypress(VK_LEFT, NOT_ASCII);
+	}
+}
+
+static bool SetupJoystickAxes(UINT n, int device, bool thumbstick2)
+{
+	JOYCAPS caps;
+	if (device < 0 || joyGetDevCaps(device, &caps, sizeof(JOYCAPS)) != JOYERR_NOERROR)
+		return false;
+
+	joyshrx[n] = 0;
+	joyshry[n] = 0;
+	joysubx[n] = (int)(thumbstick2 ? caps.wZmin : caps.wXmin);
+	joysuby[n] = (int)(thumbstick2 ? caps.wRmin : caps.wYmin);
+	UINT xrange = thumbstick2 ? caps.wZmax - caps.wZmin : caps.wXmax - caps.wXmin;
+	UINT yrange = thumbstick2 ? caps.wRmax - caps.wRmin : caps.wYmax - caps.wYmin;
+	while (xrange > 256)
+	{
+		xrange >>= 1;
+		++joyshrx[n];
+	}
+	while (yrange > 256)
+	{
+		yrange >>= 1;
+		++joyshry[n];
+	}
+	return true;
+}
+
+// Looks for controllers again (one may have been plugged in after AppleWin started)
+void JoyRescanDevices()
+{
+	DetectJoysticks();
+
+	if (joyinfo[joytype[0]] == DEVICE_JOYSTICK)
+		SetupJoystickAxes(0, JOYSTICK_1, false);
+	if (joyinfo[joytype[1]] == DEVICE_JOYSTICK)
+		SetupJoystickAxes(1, JOYSTICK_2, false);
+	else if (joyinfo[joytype[1]] == DEVICE_JOYSTICK_THUMBSTICK2)
+		SetupJoystickAxes(1, JOYSTICK_1, true);
+
+	JoyMapReload();
+}
+
+void JoyInitialize()
+{
+	DetectJoysticks();
 
 	//
 	// Init for emulated joystick #0:
@@ -249,30 +433,8 @@ void JoyInitialize()
 
 	if (joyinfo[joytype[0]] == DEVICE_JOYSTICK)
 	{
-		JOYCAPS caps;
-		if (JOYSTICK_1 >= 0 && joyGetDevCaps(JOYSTICK_1, &caps, sizeof(JOYCAPS)) == JOYERR_NOERROR)
-		{
-			joyshrx[0] = 0;
-			joyshry[0] = 0;
-			joysubx[0] = (int)caps.wXmin;
-			joysuby[0] = (int)caps.wYmin;
-			UINT xrange = caps.wXmax - caps.wXmin;
-			UINT yrange = caps.wYmax - caps.wYmin;
-			while (xrange > 256)
-			{
-				xrange >>= 1;
-				++joyshrx[0];
-			}
-			while (yrange > 256)
-			{
-				yrange >>= 1;
-				++joyshry[0];
-			}
-		}
-		else
-		{
+		if (!SetupJoystickAxes(0, JOYSTICK_1, false))
 			joytype[0] = J0C_KEYBD_NUMPAD;
-		}
 	}
 
 	//
@@ -281,58 +443,16 @@ void JoyInitialize()
 
 	if (joyinfo[joytype[1]] == DEVICE_JOYSTICK)
 	{
-		JOYCAPS caps;
-		if (JOYSTICK_2 >= 0 && joyGetDevCaps(JOYSTICK_2, &caps, sizeof(JOYCAPS)) == JOYERR_NOERROR)
-		{
-			joyshrx[1] = 0;
-			joyshry[1] = 0;
-			joysubx[1] = (int)caps.wXmin;
-			joysuby[1] = (int)caps.wYmin;
-			UINT xrange = caps.wXmax - caps.wXmin;
-			UINT yrange = caps.wYmax - caps.wYmin;
-			while (xrange > 256)
-			{
-				xrange >>= 1;
-				++joyshrx[1];
-			}
-			while (yrange > 256)
-			{
-				yrange >>= 1;
-				++joyshry[1];
-			}
-		}
-		else
-		{
+		if (!SetupJoystickAxes(1, JOYSTICK_2, false))
 			joytype[1] = J1C_DISABLED;
-		}
 	}
 	else if (joyinfo[joytype[1]] == DEVICE_JOYSTICK_THUMBSTICK2)
 	{
-		JOYCAPS caps;
-		if (JOYSTICK_1 >= 0 && joyGetDevCaps(JOYSTICK_1, &caps, sizeof(JOYCAPS)) == JOYERR_NOERROR)
-		{
-			joyshrx[1] = 0;
-			joyshry[1] = 0;
-			joysubx[1] = (int)caps.wZmin;
-			joysuby[1] = (int)caps.wRmin;
-			UINT xrange = caps.wZmax - caps.wZmin;
-			UINT yrange = caps.wRmax - caps.wRmin;
-			while (xrange > 256)
-			{
-				xrange >>= 1;
-				++joyshrx[1];
-			}
-			while (yrange > 256)
-			{
-				yrange >>= 1;
-				++joyshry[1];
-			}
-		}
-		else
-		{
+		if (!SetupJoystickAxes(1, JOYSTICK_1, true))
 			joytype[1] = J1C_DISABLED;
-		}
 	}
+
+	JoyMapReload();
 }
 
 //===========================================================================

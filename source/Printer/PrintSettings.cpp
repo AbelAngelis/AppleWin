@@ -21,7 +21,8 @@ along with AppleWin; if not, write to the Free Software
 Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 */
 
-/* Description: Printer output settings, persisted in AppleWin-Impressora.ini
+/* Description: Windows Printer settings, kept with AppleWin's own settings
+ * (Registry, or the .ini given with -conf)
  *
  * Author: Various
  *
@@ -31,15 +32,15 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 
 #include "PrintSettings.h"
 
-#include "../StrFormat.h"
+#include "../Registry.h"
 
 extern std::string g_sProgramDir;	// Core.h
 
 namespace Printer
 {
 
-static const char* const INI_SECTION = "Impressora";
-static const char* const INI_FILENAME = "AppleWin-Impressora.ini";
+// Registry section: Software\\AppleWin\\CurrentVersion\\Windows Printer
+static const char* const REG_SECTION = "Windows Printer";
 
 PrintSettings& GetPrintSettings()
 {
@@ -53,14 +54,9 @@ PrintSettings& GetPrintSettings()
 	return settings;
 }
 
-std::string PrintSettings::GetIniPath()
-{
-	return g_sProgramDir + INI_FILENAME;
-}
-
 std::string PrintSettings::GetDefaultFolder()
 {
-	return g_sProgramDir + "Impressoes";
+	return g_sProgramDir + "Printouts";
 }
 
 void PrintSettings::SetDefaults()
@@ -93,7 +89,7 @@ void PrintSettings::SetDefaults()
 	rawToPrinter = false;
 	appendSingleFile = false;
 	filterUnprintable = true;
-	convertEncodingInIni = false;
+	convertEncodingSaved = false;
 
 	nameMode = NAME_APP;
 	typedName.clear();
@@ -109,31 +105,36 @@ void PrintSettings::SetDefaults()
 
 //===========================================================================
 
-static int ReadInt(const std::string& ini, const char* key, int def)
+static int ReadInt(const char* key, int def)
 {
-	return (int)GetPrivateProfileIntA(INI_SECTION, key, def, ini.c_str());
-}
-
-static std::string ReadStr(const std::string& ini, const char* key, const std::string& def)
-{
-	char buf[1024];
-	// Values are stored between quotes so that leading/trailing spaces survive
-	GetPrivateProfileStringA(INI_SECTION, key, "\x01", buf, sizeof(buf), ini.c_str());
-	if (strcmp(buf, "\x01") == 0)
+	uint32_t value = 0;
+	if (!RegLoadValue(REG_SECTION, key, true, &value))
 		return def;
-	return buf;
+	return (int)value;
 }
 
-static void WriteInt(const std::string& ini, const char* key, int value)
+static std::string ReadStr(const char* key, const std::string& def)
 {
-	WritePrivateProfileStringA(INI_SECTION, key, StrFormat("%d", value).c_str(), ini.c_str());
+	char buf[1024] = {0};
+	if (!RegLoadString(REG_SECTION, key, true, buf, sizeof(buf)))
+		return def;
+
+	// Values are saved between quotes so that leading/trailing spaces survive in an .ini
+	// (an .ini removes the quotes when read, the Registry keeps them)
+	std::string value = buf;
+	if (value.size() >= 2 && value.front() == '"' && value.back() == '"')
+		value = value.substr(1, value.size() - 2);
+	return value;
 }
 
-static void WriteStr(const std::string& ini, const char* key, const std::string& value)
+static void WriteInt(const char* key, int value)
 {
-	// GetPrivateProfileString strips one pair of surrounding quotes
-	const std::string quoted = "\"" + value + "\"";
-	WritePrivateProfileStringA(INI_SECTION, key, quoted.c_str(), ini.c_str());
+	RegSaveValue(REG_SECTION, key, true, (uint32_t)value);
+}
+
+static void WriteStr(const char* key, const std::string& value)
+{
+	RegSaveString(REG_SECTION, key, true, "\"" + value + "\"");
 }
 
 static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -141,94 +142,89 @@ static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v)
 void PrintSettings::Load()
 {
 	SetDefaults();
-	const std::string ini = GetIniPath();
-	if (GetFileAttributesA(ini.c_str()) == INVALID_FILE_ATTRIBUTES)
-		return;
 
-	eightBit = ReadInt(ini, "OitoBits", eightBit) != 0;
-	idleSeconds = (UINT)Clamp(ReadInt(ini, "OciosidadeSegundos", idleSeconds), 1, 999);
+	eightBit = ReadInt("8-bit data", eightBit) != 0;
+	idleSeconds = (UINT)Clamp(ReadInt("Idle seconds", idleSeconds), 1, 999);
 
-	destination = Clamp(ReadInt(ini, "Destino", destination), DEST_WINDOWS, DEST_BOTH);
-	askBeforePrint = ReadInt(ini, "JanelaAntesDeImprimir", askBeforePrint) != 0;
-	showWindowsPrintDialog = ReadInt(ini, "JanelaImpressaoWindows", showWindowsPrintDialog) != 0;
+	destination = Clamp(ReadInt("Destination", destination), DEST_WINDOWS, DEST_BOTH);
+	askBeforePrint = ReadInt("Confirm each print", askBeforePrint) != 0;
+	showWindowsPrintDialog = ReadInt("Show Windows print dialog", showWindowsPrintDialog) != 0;
 
-	paperMode = Clamp(ReadInt(ini, "PapelModo", paperMode), CHOICE_FIXED, CHOICE_LAST);
-	paperDefault = Clamp(ReadInt(ini, "PapelPadrao", paperDefault), (int)PAPER_LETTER, (int)PAPER_NUM - 1);
-	paperLast = Clamp(ReadInt(ini, "PapelUltimo", paperLast), (int)PAPER_LETTER, (int)PAPER_NUM - 1);
+	paperMode = Clamp(ReadInt("Paper mode", paperMode), CHOICE_FIXED, CHOICE_LAST);
+	paperDefault = Clamp(ReadInt("Paper default", paperDefault), (int)PAPER_LETTER, (int)PAPER_NUM - 1);
+	paperLast = Clamp(ReadInt("Paper last", paperLast), (int)PAPER_LETTER, (int)PAPER_NUM - 1);
 
-	styleMode = Clamp(ReadInt(ini, "EstiloModo", styleMode), CHOICE_FIXED, CHOICE_LAST);
-	styleDefault = Clamp(ReadInt(ini, "EstiloPadrao", styleDefault), STYLE_DOTMATRIX, STYLE_WINFONT);
-	styleLast = Clamp(ReadInt(ini, "EstiloUltimo", styleLast), STYLE_DOTMATRIX, STYLE_WINFONT);
+	styleMode = Clamp(ReadInt("Style mode", styleMode), CHOICE_FIXED, CHOICE_LAST);
+	styleDefault = Clamp(ReadInt("Style default", styleDefault), STYLE_DOTMATRIX, STYLE_WINFONT);
+	styleLast = Clamp(ReadInt("Style last", styleLast), STYLE_DOTMATRIX, STYLE_WINFONT);
 
-	folder = ReadStr(ini, "Pasta", folder);
+	folder = ReadStr("Folder", folder);
 	if (folder.empty()) folder = GetDefaultFolder();
-	subfolderPerProgram = ReadInt(ini, "SubpastaPorPrograma", subfolderPerProgram) != 0;
-	formatPDF = ReadInt(ini, "FormatoPDF", formatPDF) != 0;
-	formatPRN = ReadInt(ini, "FormatoPRN", formatPRN) != 0;
-	formatTXT = ReadInt(ini, "FormatoTXT", formatTXT) != 0;
-	pdfPagePerFile = ReadInt(ini, "PDFUmArquivoPorPagina", pdfPagePerFile) != 0;
-	openFolderAfter = ReadInt(ini, "AbrirLocalAposImprimir", openFolderAfter) != 0;
-	printerName = ReadStr(ini, "ImpressoraWindows", printerName);
-	convertEncodingInIni = ReadInt(ini, "ConversaoPravets", -1) != -1;
-	convertEncoding = ReadInt(ini, "ConversaoPravets", convertEncoding) != 0;
-	rawToPrinter = ReadInt(ini, "ImpressoraRAW", rawToPrinter) != 0;
-	appendSingleFile = ReadInt(ini, "JuntarNumArquivo", appendSingleFile) != 0;
-	filterUnprintable = ReadInt(ini, "FiltrarNaoImprimiveis", filterUnprintable) != 0;
+	subfolderPerProgram = ReadInt("Subfolder per program", subfolderPerProgram) != 0;
+	formatPDF = ReadInt("Format PDF", formatPDF) != 0;
+	formatPRN = ReadInt("Format PRN", formatPRN) != 0;
+	formatTXT = ReadInt("Format TXT", formatTXT) != 0;
+	pdfPagePerFile = ReadInt("PDF file per page", pdfPagePerFile) != 0;
+	openFolderAfter = ReadInt("Open folder after printing", openFolderAfter) != 0;
+	printerName = ReadStr("Windows printer name", printerName);
+	convertEncodingSaved = ReadInt("Convert encoding for clones", -1) != -1;
+	convertEncoding = ReadInt("Convert encoding for clones", convertEncoding) != 0;
+	rawToPrinter = ReadInt("Raw to printer", rawToPrinter) != 0;
+	appendSingleFile = ReadInt("Append to one file", appendSingleFile) != 0;
+	filterUnprintable = ReadInt("Filter unprintable characters", filterUnprintable) != 0;
 
-	nameMode = Clamp(ReadInt(ini, "NomeModo", nameMode), NAME_APP, NAME_APP_TYPED);
-	typedName = ReadStr(ini, "NomeDigitado", typedName);
-	affixMode = Clamp(ReadInt(ini, "PrefixoSufixo", affixMode), AFFIX_NONE, AFFIX_SUFFIX);
-	affixDate = ReadInt(ini, "ComporData", affixDate) != 0;
-	affixText = ReadInt(ini, "ComporTexto", affixText) != 0;
-	affixSeq = ReadInt(ini, "ComporSequencial", affixSeq) != 0;
-	affixTextValue = ReadStr(ini, "Texto", affixTextValue);
-	seqStart = (UINT)Clamp(ReadInt(ini, "SequencialInicio", seqStart), 0, 999999999);
-	seqDigits = (UINT)Clamp(ReadInt(ini, "SequencialDigitos", seqDigits), 1, 9);
-	separator = ReadStr(ini, "Separador", separator);
+	nameMode = Clamp(ReadInt("Name mode", nameMode), NAME_APP, NAME_APP_TYPED);
+	typedName = ReadStr("Typed name", typedName);
+	affixMode = Clamp(ReadInt("Affix mode", affixMode), AFFIX_NONE, AFFIX_SUFFIX);
+	affixDate = ReadInt("Affix date", affixDate) != 0;
+	affixText = ReadInt("Affix text", affixText) != 0;
+	affixSeq = ReadInt("Affix sequence", affixSeq) != 0;
+	affixTextValue = ReadStr("Affix text value", affixTextValue);
+	seqStart = (UINT)Clamp(ReadInt("Sequence start", seqStart), 0, 999999999);
+	seqDigits = (UINT)Clamp(ReadInt("Sequence digits", seqDigits), 1, 9);
+	separator = ReadStr("Separator", separator);
 }
 
 void PrintSettings::Save() const
 {
-	const std::string ini = GetIniPath();
+	WriteInt("8-bit data", eightBit);
+	WriteInt("Idle seconds", idleSeconds);
 
-	WriteInt(ini, "OitoBits", eightBit);
-	WriteInt(ini, "OciosidadeSegundos", idleSeconds);
+	WriteInt("Destination", destination);
+	WriteInt("Confirm each print", askBeforePrint);
+	WriteInt("Show Windows print dialog", showWindowsPrintDialog);
 
-	WriteInt(ini, "Destino", destination);
-	WriteInt(ini, "JanelaAntesDeImprimir", askBeforePrint);
-	WriteInt(ini, "JanelaImpressaoWindows", showWindowsPrintDialog);
+	WriteInt("Paper mode", paperMode);
+	WriteInt("Paper default", paperDefault);
+	WriteInt("Paper last", paperLast);
 
-	WriteInt(ini, "PapelModo", paperMode);
-	WriteInt(ini, "PapelPadrao", paperDefault);
-	WriteInt(ini, "PapelUltimo", paperLast);
+	WriteInt("Style mode", styleMode);
+	WriteInt("Style default", styleDefault);
+	WriteInt("Style last", styleLast);
 
-	WriteInt(ini, "EstiloModo", styleMode);
-	WriteInt(ini, "EstiloPadrao", styleDefault);
-	WriteInt(ini, "EstiloUltimo", styleLast);
+	WriteStr("Folder", folder);
+	WriteInt("Subfolder per program", subfolderPerProgram);
+	WriteInt("Format PDF", formatPDF);
+	WriteInt("Format PRN", formatPRN);
+	WriteInt("Format TXT", formatTXT);
+	WriteInt("PDF file per page", pdfPagePerFile);
+	WriteInt("Open folder after printing", openFolderAfter);
+	WriteStr("Windows printer name", printerName);
+	WriteInt("Convert encoding for clones", convertEncoding);
+	WriteInt("Raw to printer", rawToPrinter);
+	WriteInt("Append to one file", appendSingleFile);
+	WriteInt("Filter unprintable characters", filterUnprintable);
 
-	WriteStr(ini, "Pasta", folder);
-	WriteInt(ini, "SubpastaPorPrograma", subfolderPerProgram);
-	WriteInt(ini, "FormatoPDF", formatPDF);
-	WriteInt(ini, "FormatoPRN", formatPRN);
-	WriteInt(ini, "FormatoTXT", formatTXT);
-	WriteInt(ini, "PDFUmArquivoPorPagina", pdfPagePerFile);
-	WriteInt(ini, "AbrirLocalAposImprimir", openFolderAfter);
-	WriteStr(ini, "ImpressoraWindows", printerName);
-	WriteInt(ini, "ConversaoPravets", convertEncoding);
-	WriteInt(ini, "ImpressoraRAW", rawToPrinter);
-	WriteInt(ini, "JuntarNumArquivo", appendSingleFile);
-	WriteInt(ini, "FiltrarNaoImprimiveis", filterUnprintable);
-
-	WriteInt(ini, "NomeModo", nameMode);
-	WriteStr(ini, "NomeDigitado", typedName);
-	WriteInt(ini, "PrefixoSufixo", affixMode);
-	WriteInt(ini, "ComporData", affixDate);
-	WriteInt(ini, "ComporTexto", affixText);
-	WriteInt(ini, "ComporSequencial", affixSeq);
-	WriteStr(ini, "Texto", affixTextValue);
-	WriteInt(ini, "SequencialInicio", seqStart);
-	WriteInt(ini, "SequencialDigitos", seqDigits);
-	WriteStr(ini, "Separador", separator);
+	WriteInt("Name mode", nameMode);
+	WriteStr("Typed name", typedName);
+	WriteInt("Affix mode", affixMode);
+	WriteInt("Affix date", affixDate);
+	WriteInt("Affix text", affixText);
+	WriteInt("Affix sequence", affixSeq);
+	WriteStr("Affix text value", affixTextValue);
+	WriteInt("Sequence start", seqStart);
+	WriteInt("Sequence digits", seqDigits);
+	WriteStr("Separator", separator);
 }
 
 }	// namespace Printer

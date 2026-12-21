@@ -4,7 +4,7 @@
 
 // Windows Printer: parallel printer card that emulates an Epson FX-80 and prints to
 // Windows and/or to PDF, PRN and TXT files. Its settings are in the printer settings
-// (.ini, see PrintSettings.h); the Generic Printer card (ParallelPrinter.h) is unchanged.
+// (see PrintSettings.h); the Generic Printer card (ParallelPrinter.h) is unchanged.
 class WindowsPrinterCard : public Card
 {
 public:

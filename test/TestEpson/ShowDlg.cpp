@@ -12,9 +12,9 @@ static INT_PTR CALLBACK Proc(HWND h, UINT m, WPARAM, LPARAM)
 	if (m == WM_INITDIALOG)
 	{
 		// Typical texts so that the layout can be judged
-		SetDlgItemTextA(h, 1164, "E:\\AppleWin\\Release\\Impressoes\\DOS 3.3 System Master - 680-0210-A\\DOS 3.3 System Master - 680-0210-A_20-12-2026 09-44-30.pdf");
+		SetDlgItemTextA(h, 1164, "E:\\AppleWin\\Release\\Printouts\\DOS 3.3 System Master - 680-0210-A\\DOS 3.3 System Master - 680-0210-A_20-12-2026 09-44-30.pdf");
 		SetDlgItemTextA(h, 1169, "\"DOS 3.3 System Master - 680-0210-A\" terminou de imprimir (1234 bytes).\nConfira os dados e confirme a impressão.");
-		SetDlgItemTextA(h, 1143, "E:\\AppleWin\\Release\\Impressoes");
+		SetDlgItemTextA(h, 1143, "E:\\AppleWin\\Release\\Printouts");
 		SetDlgItemTextA(h, 1141, "10");
 		SetDlgItemTextA(h, 1160, "1");
 		SetDlgItemTextA(h, 1161, "3");

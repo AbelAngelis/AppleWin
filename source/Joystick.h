@@ -13,6 +13,10 @@ const SHORT kPdlXTrim_Default = 0;
 const SHORT kPdlYTrim_Default = 0;
 
 void    JoyInitialize();
+void    JoyRescanDevices();
+void    JoyMapReload();				// button mapping, from the registry (see JoystickMap.h)
+void    JoyMapSetDialogOpen(bool open);
+void    JoyUpdate();				// once per emulation frame: keys sent by mapped controller buttons
 bool    JoyProcessKey(int, bool, bool, bool);
 void    JoyReset();
 void    JoySetButton(eBUTTON, eBUTTONSTATE);

@@ -78,6 +78,34 @@
 #define IDD_PRINTER_PAGE_PAPER          177
 #define IDD_PRINTER_PAGE_STYLE          178
 #define IDD_WINPRINTER                  179
+#define IDD_JOYMAP                      180
+#define IDC_JOYMAP0                     1199
+#define IDC_JOYMAP1                     1200
+#define IDC_JOYMAP_PROFILE              1201
+#define IDC_JOYMAP_EDIT0                1202
+#define IDC_JOYMAP_EDIT1                1203
+#define IDC_JOYMAP_EDIT2                1204
+#define IDC_JOYMAP_EDIT3                1205
+#define IDC_JOYMAP_EDIT4                1206
+#define IDC_JOYMAP_DETECT0              1207
+#define IDC_JOYMAP_DETECT1              1208
+#define IDC_JOYMAP_DETECT2              1209
+#define IDC_JOYMAP_DETECT3              1210
+#define IDC_JOYMAP_DETECT4              1211
+#define IDC_JOYMAP_LABEL0               1212
+#define IDC_JOYMAP_LABEL1               1213
+#define IDC_JOYMAP_LABEL2               1214
+#define IDC_JOYMAP_LABEL3               1215
+#define IDC_JOYMAP_LABEL4               1216
+#define IDC_JOYMAP_POV0                 1217
+#define IDC_JOYMAP_POV1                 1218
+#define IDC_JOYMAP_POV2                 1219
+#define IDC_JOYMAP_DEADZONE             1220
+#define IDC_JOYMAP_NAME                 1221
+#define IDC_JOYMAP_RESCAN               1222
+#define IDC_JOYMAP_LIVE                 1223
+#define IDC_JOYMAP_DEFAULTS             1224
+#define IDC_JOYMAP_HELP                 1225
 #define IDC_PRT_DEST_WIN                1130
 #define IDC_PRT_DEST_FILES              1131
 #define IDC_PRT_DEST_BOTH               1132
@@ -292,9 +320,9 @@
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NO_MFC                     1
-#define _APS_NEXT_RESOURCE_VALUE        180
+#define _APS_NEXT_RESOURCE_VALUE        181
 #define _APS_NEXT_COMMAND_VALUE         40040
-#define _APS_NEXT_CONTROL_VALUE         1199
+#define _APS_NEXT_CONTROL_VALUE         1226
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

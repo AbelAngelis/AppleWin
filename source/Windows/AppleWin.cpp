@@ -31,6 +31,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "Windows/AppleWin.h"
 #include "Windows/HookFilter.h"
 #include "Interface.h"
+#include "Joystick.h"
 #include "Utilities.h"
 #include "CmdLine.h"
 #include "Debug.h"
@@ -219,6 +220,9 @@ static void ContinueExecution()
 	g_dwCyclesThisFrame += uActualCyclesExecuted;
 
 	GetCardMgr().Update(uActualCyclesExecuted);
+
+	if (g_nAppMode == MODE_RUNNING)
+		JoyUpdate();
 
 	//
 

@@ -27,6 +27,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "PropertySheet.h"
 
 #include "../Common.h"
+#include "../JoystickMap.h"
 #include "../Interface.h"
 #include "../Keyboard.h"
 #include "../Registry.h"
@@ -146,6 +147,14 @@ INT_PTR CPageInput::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, LPAR
 		case IDC_PASTE_FROM_CLIPBOARD:
 			ClipboardInitiatePaste();
 			break;
+
+		case IDC_JOYMAP0:
+			JoyMapShowDialog(GetParent(hWnd), JN_JOYSTICK0);
+			break;
+
+		case IDC_JOYMAP1:
+			JoyMapShowDialog(GetParent(hWnd), JN_JOYSTICK1);
+			break;
 		}
 		break;
 
@@ -206,6 +215,10 @@ void CPageInput::InitOptions(HWND hWnd)
 
 	EnableWindow(GetDlgItem(hWnd, IDC_CURSORCONTROL), JoyUsingKeyboardCursors());
 	EnableWindow(GetDlgItem(hWnd, IDC_CENTERINGCONTROL), JoyUsingKeyboard());
+
+	// Button mapping is for a PC joystick
+	EnableWindow(GetDlgItem(hWnd, IDC_JOYMAP0), m_PropertySheetHelper.GetConfigNew().m_joystickType[JN_JOYSTICK0] == J0C_JOYSTICK1);
+	EnableWindow(GetDlgItem(hWnd, IDC_JOYMAP1), m_PropertySheetHelper.GetConfigNew().m_joystickType[JN_JOYSTICK1] == J1C_JOYSTICK2);
 
 	SetHookSystemKeys(hWnd, true);
 	CheckDlgButton(hWnd, IDC_HOOK_ALT_ENTER, m_PropertySheetHelper.GetConfigNew().m_hookAltEnter ? BST_CHECKED : BST_UNCHECKED);

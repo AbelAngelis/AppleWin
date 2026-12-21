@@ -15,6 +15,11 @@
 
 std::string g_sProgramDir = ".\\";
 
+// The tests do not read or save settings: stand-ins for AppleWin's Registry.cpp
+bool RegLoadString(LPCTSTR, LPCTSTR, bool, LPTSTR, uint32_t) { return false; }
+bool RegLoadValue(LPCTSTR, LPCTSTR, bool, uint32_t*) { return false; }
+void RegSaveString(LPCTSTR, LPCTSTR, bool, const std::string&) {}
+
 static std::vector<BYTE> ReadFile(const char* path)
 {
 	std::vector<BYTE> data;

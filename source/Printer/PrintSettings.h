@@ -1,6 +1,6 @@
 #pragma once
 
-// Printer output settings, persisted in an .ini file next to AppleWin.exe
+// Windows Printer settings, kept with AppleWin's own settings (Registry, or the .ini given with -conf)
 
 #include <string>
 #include "EpsonPrinter.h"
@@ -48,7 +48,7 @@ namespace Printer
 		bool rawToPrinter;		// send the original bytes (RAW) to the Windows printer, no rendering
 		bool appendSingleFile;		// PRN/TXT: append every job to one file (name without additions)
 		bool filterUnprintable;		// TXT: only the printed text; off = bytes as received (old AppleWin file)
-		bool convertEncodingInIni;	// (not saved) the ini had the Pravets option
+		bool convertEncodingSaved;	// (not saved) the Pravets option was found in the settings
 
 		// File name
 		int nameMode;			// NameMode
@@ -71,7 +71,6 @@ namespace Printer
 		void Load();
 		void Save() const;
 
-		static std::string GetIniPath();
 		static std::string GetDefaultFolder();
 	};
 
