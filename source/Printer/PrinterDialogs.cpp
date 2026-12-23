@@ -124,12 +124,26 @@ namespace
 		Lang::FitComboDropWidth(GetDlgItem(owner, id));
 	}
 
-	void FillPaperCombo(HWND hDlg, int id, int sel)
+	// Papers in the order the lists show them; each item keeps its PaperType as item data
+	const PaperType kPaperOrder[PAPER_NUM] = { PAPER_LETTER, PAPER_LEGAL, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0 };
+
+	void FillPaperCombo(HWND hDlg, int id, int paper)
 	{
-		// In PaperType order
 		const char* const keys[PAPER_NUM] = { "prt.paper.letter", "prt.paper.a4", "prt.paper.a5",
-			"prt.paper.a3", "prt.paper.a2", "prt.paper.a1", "prt.paper.a0" };
-		FillCombo(hDlg, id, keys, PAPER_NUM, sel);
+			"prt.paper.a3", "prt.paper.a2", "prt.paper.a1", "prt.paper.a0", "prt.paper.legal" };	// In PaperType order
+		HWND owner = Owner(hDlg, id);
+		SendDlgItemMessageW(owner, id, CB_RESETCONTENT, 0, 0);
+		int sel = 0;
+		for (int i = 0; i < PAPER_NUM; i++)
+		{
+			const PaperType p = kPaperOrder[i];
+			SendDlgItemMessageW(owner, id, CB_ADDSTRING, 0, (LPARAM)Lang::TextW(keys[p]).c_str());
+			SendDlgItemMessageW(owner, id, CB_SETITEMDATA, i, (LPARAM)p);
+			if (p == paper)
+				sel = i;
+		}
+		SendDlgItemMessageW(owner, id, CB_SETCURSEL, sel, 0);
+		Lang::FitComboDropWidth(GetDlgItem(owner, id));
 	}
 
 	void FillStyleCombo(HWND hDlg, int id, int sel)
@@ -192,6 +206,15 @@ namespace
 	{
 		const LRESULT r = SendDlgItemMessageA(Owner(hDlg, id), id, CB_GETCURSEL, 0, 0);
 		return r < 0 ? 0 : (int)r;
+	}
+
+	PaperType GetPaperSel(HWND hDlg, int id)
+	{
+		const LRESULT r = SendDlgItemMessageA(Owner(hDlg, id), id, CB_GETCURSEL, 0, 0);
+		if (r < 0)
+			return PAPER_LETTER;
+		const LRESULT p = SendDlgItemMessageA(Owner(hDlg, id), id, CB_GETITEMDATA, r, 0);
+		return (p >= 0 && p < PAPER_NUM) ? (PaperType)p : PAPER_LETTER;
 	}
 
 	UINT GetUInt(HWND hDlg, int id, UINT def)
@@ -336,7 +359,7 @@ namespace
 		s.printerName = GetSelectedPrinter(hDlg);
 
 		s.paperMode = GetCheck(hDlg, IDC_PRT_PAPER_LAST) ? CHOICE_LAST : CHOICE_FIXED;
-		s.paperDefault = GetComboSel(hDlg, IDC_PRT_PAPER_DEFAULT);
+		s.paperDefault = GetPaperSel(hDlg, IDC_PRT_PAPER_DEFAULT);
 		s.styleMode = GetCheck(hDlg, IDC_PRT_STYLE_LAST) ? CHOICE_LAST : CHOICE_FIXED;
 		s.styleDefault = GetComboSel(hDlg, IDC_PRT_STYLE_DEFAULT);
 
@@ -412,7 +435,7 @@ namespace
 		{
 			SYSTEMTIME st;
 			GetLocalTime(&st);
-			const std::string prog = GetCurrentProgramName();
+			const std::string prog = "Disk A";	// a generic name: the example does not depend on the disk in the drive
 			const std::vector<OutputTarget> targets = GetOutputTargets(s, prog);
 			if (targets.empty())
 			{
@@ -444,6 +467,7 @@ namespace
 
 	const HelpTopic g_helpTopics[] =
 	{
+		{ IDC_PRT_HELP,			"prt.help.programs" },	// only in the Ajuda button (all topics)
 		{ IDC_PRT_HELP_DEST,	"prt.help.dest" },
 		{ IDC_PRT_HELP_PAPER,	"prt.help.paper" },
 		{ IDC_PRT_HELP_STYLE,	"prt.help.style" },
@@ -726,7 +750,7 @@ namespace
 			{
 				// The static texts were translated already; refresh the lists and the example
 				state->updating = true;
-				FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, GetComboSel(hDlg, IDC_PRT_PAPER_DEFAULT));
+				FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, GetPaperSel(hDlg, IDC_PRT_PAPER_DEFAULT));
 				FillStyleCombo(hDlg, IDC_PRT_STYLE_DEFAULT, GetComboSel(hDlg, IDC_PRT_STYLE_DEFAULT));
 				FillPrinterCombo(hDlg, GetSelectedPrinter(hDlg));
 				state->updating = false;
@@ -781,7 +805,7 @@ namespace
 			{
 			case IDOK:
 				job->typedName = GetText(hDlg, IDC_PRT_JOB_NAME);
-				job->paper = (PaperType)GetComboSel(hDlg, IDC_PRT_JOB_PAPER);
+				job->paper = GetPaperSel(hDlg, IDC_PRT_JOB_PAPER);
 				job->style = (TextStyle)GetComboSel(hDlg, IDC_PRT_JOB_STYLE);
 				EndDialog(hDlg, IDOK);
 				return TRUE;

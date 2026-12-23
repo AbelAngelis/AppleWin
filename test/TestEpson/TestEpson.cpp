@@ -242,6 +242,7 @@ int main(int argc, char** argv)
 	for (int i = 3; i < argc; i++)
 	{
 		if (!_stricmp(argv[i], "a4")) opts.paper = Printer::PAPER_A4;
+		if (!_stricmp(argv[i], "legal")) opts.paper = Printer::PAPER_LEGAL;
 		if (!_stricmp(argv[i], "a5")) opts.paper = Printer::PAPER_A5;
 		if (!_stricmp(argv[i], "a3")) opts.paper = Printer::PAPER_A3;
 		if (!_stricmp(argv[i], "a2")) opts.paper = Printer::PAPER_A2;

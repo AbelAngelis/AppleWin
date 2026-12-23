@@ -51,19 +51,21 @@ PaperSize GetPaperSize(PaperType paper)
 	case PAPER_A2:	return PaperSize{ 420.0 / 25.4, 594.0 / 25.4 };
 	case PAPER_A1:	return PaperSize{ 594.0 / 25.4, 841.0 / 25.4 };
 	case PAPER_A0:	return PaperSize{ 841.0 / 25.4, 1189.0 / 25.4 };
+	case PAPER_LEGAL:	return PaperSize{ 8.5, 14.0 };
 	default:		return PaperSize{ 8.5, 11.0 };
 	}
 }
 
 const char* GetPaperName(PaperType paper)
 {
-	const char* const names[PAPER_NUM] = { "Carta", "A4", "A5", "A3", "A2", "A1", "A0" };
+	const char* const names[PAPER_NUM] = { "Carta", "A4", "A5", "A3", "A2", "A1", "A0", "Legal" };
 	return (paper >= 0 && paper < PAPER_NUM) ? names[paper] : names[0];
 }
 
 PaperType GetLayoutPaper(PaperType paper)
 {
-	return paper == PAPER_LETTER ? PAPER_LETTER : PAPER_A4;
+	// Letter and Legal are laid out as they are (Legal: longer page); the others as A4, then scaled
+	return (paper == PAPER_LETTER || paper == PAPER_LEGAL) ? paper : PAPER_A4;
 }
 
 double GetPaperScale(PaperType paper)

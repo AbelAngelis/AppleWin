@@ -458,6 +458,7 @@ namespace
 		switch (paper)
 		{
 		case PAPER_LETTER:	number = DMPAPER_LETTER; break;
+		case PAPER_LEGAL:	number = DMPAPER_LEGAL; break;
 		case PAPER_A4:		number = DMPAPER_A4; break;
 		case PAPER_A5:		number = DMPAPER_A5; break;
 		case PAPER_A3:		number = DMPAPER_A3; break;

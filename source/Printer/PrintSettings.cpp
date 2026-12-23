@@ -64,7 +64,7 @@ void PrintSettings::SetDefaults()
 	eightBit = false;
 	idleSeconds = 7;
 
-	destination = DEST_FILES;
+	destination = DEST_BOTH;
 	askBeforePrint = false;
 	showWindowsPrintDialog = true;
 
@@ -93,7 +93,7 @@ void PrintSettings::SetDefaults()
 
 	nameMode = NAME_APP;
 	typedName.clear();
-	affixMode = AFFIX_SUFFIX;
+	affixMode = AFFIX_NONE;
 	affixDate = true;
 	affixText = false;
 	affixSeq = false;

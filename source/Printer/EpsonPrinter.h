@@ -12,7 +12,7 @@
 namespace Printer
 {
 	// The values are saved in the settings: only add new ones at the end
-	enum PaperType { PAPER_LETTER = 0, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0, PAPER_NUM };
+	enum PaperType { PAPER_LETTER = 0, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0, PAPER_LEGAL, PAPER_NUM };	// New sizes go at the end: settings store the number
 	enum TextStyle { STYLE_DOTMATRIX = 0, STYLE_WINFONT = 1 };
 
 	struct PaperSize
