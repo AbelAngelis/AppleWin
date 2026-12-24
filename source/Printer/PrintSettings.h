@@ -15,6 +15,7 @@ namespace Printer
 	struct PrintSettings
 	{
 		// Emulation
+		int printerModel;		// PrinterModel
 		bool eightBit;
 		UINT idleSeconds;
 
@@ -65,7 +66,7 @@ namespace Printer
 		PrintSettings() { SetDefaults(); }
 		void SetDefaults();
 
-		PaperType EffectivePaper() const { return (PaperType)(paperMode == CHOICE_LAST ? paperLast : paperDefault); }
+		PaperType EffectivePaper() const { return GetAvailablePaper(printerModel, paperMode == CHOICE_LAST ? paperLast : paperDefault); }
 		TextStyle EffectiveStyle() const { return (TextStyle)(styleMode == CHOICE_LAST ? styleLast : styleDefault); }
 
 		void Load();

@@ -52,20 +52,31 @@ PaperSize GetPaperSize(PaperType paper)
 	case PAPER_A1:	return PaperSize{ 594.0 / 25.4, 841.0 / 25.4 };
 	case PAPER_A0:	return PaperSize{ 841.0 / 25.4, 1189.0 / 25.4 };
 	case PAPER_LEGAL:	return PaperSize{ 8.5, 14.0 };
+	case PAPER_FANFOLD:	return PaperSize{ 14.875, 11.0 };
 	default:		return PaperSize{ 8.5, 11.0 };
 	}
 }
 
 const char* GetPaperName(PaperType paper)
 {
-	const char* const names[PAPER_NUM] = { "Carta", "A4", "A5", "A3", "A2", "A1", "A0", "Legal" };
+	const char* const names[PAPER_NUM] = { "Carta", "A4", "A5", "A3", "A2", "A1", "A0", "Legal", "14 7/8 x 11" };
 	return (paper >= 0 && paper < PAPER_NUM) ? names[paper] : names[0];
 }
 
 PaperType GetLayoutPaper(PaperType paper)
 {
-	// Letter and Legal are laid out as they are (Legal: longer page); the others as A4, then scaled
-	return (paper == PAPER_LETTER || paper == PAPER_LEGAL) ? paper : PAPER_A4;
+	// Letter, Legal (longer page) and 14 7/8" (wide page) are laid out as they are; the others as A4, then scaled
+	return (paper == PAPER_LETTER || paper == PAPER_LEGAL || paper == PAPER_FANFOLD) ? paper : PAPER_A4;
+}
+
+bool IsPaperAvailable(int model, int paper)
+{
+	return paper != PAPER_FANFOLD || model == PRINTER_FX100;
+}
+
+PaperType GetAvailablePaper(int model, int paper)
+{
+	return IsPaperAvailable(model, paper) ? (PaperType)paper : PAPER_LETTER;
 }
 
 double GetPaperScale(PaperType paper)
@@ -251,15 +262,20 @@ namespace
 		EpsonInterpreter(const RenderOptions& opts, RenderResult& result)
 			: m_opts(opts), m_result(result)
 		{
-			const PaperSize ps = GetPaperSize(GetLayoutPaper(opts.paper));
+			const PaperType paper = GetAvailablePaper(opts.model, opts.paper);
+			const PaperSize ps = GetPaperSize(GetLayoutPaper(paper));
 			m_paperW = ps.widthIn;
 			m_paperH = ps.heightIn;
 			m_pagePxW = (int)std::lround(m_paperW * RASTER_DPI);
 			m_pagePxH = (int)std::lround(m_paperH * RASTER_DPI);
-			m_leftOffset = (m_paperW - CARRIAGE_WIDTH) / 2.0;
+			// FX-100 with narrow paper: the line ends at 80 columns, so that no text is lost at the paper edge
+			m_wide = opts.model == PRINTER_FX100 && m_paperW >= CARRIAGE_WIDTH_FX100;
+			m_carriageW = m_wide ? CARRIAGE_WIDTH_FX100 : CARRIAGE_WIDTH;
+			m_leftOffset = (m_paperW - m_carriageW) / 2.0;
 			if (m_leftOffset < 0) m_leftOffset = 0;
 			m_result.dpi = RASTER_DPI;
-			m_result.paper = opts.paper;
+			m_result.paper = paper;
+			m_result.model = opts.model;
 			ResetPrinter();
 			m_formTop = 0;
 			m_vpos = 0;
@@ -284,7 +300,8 @@ namespace
 		}
 
 	private:
-		static constexpr double CARRIAGE_WIDTH = 8.0;	// 80 columns at 10 cpi
+		static constexpr double CARRIAGE_WIDTH = 8.0;			// 80 columns at 10 cpi
+		static constexpr double CARRIAGE_WIDTH_FX100 = 13.6;	// 136 columns at 10 cpi
 
 		// --- input -----------------------------------------------------------
 
@@ -320,7 +337,7 @@ namespace
 			m_elite = m_condensed = m_expanded = m_expandedOneLine = false;
 			m_emphasized = m_doubleStrike = m_italic = m_underline = false;
 			m_leftMargin = 0;
-			m_rightMargin = CARRIAGE_WIDTH;
+			m_rightMargin = m_carriageW;
 			m_tabCols.clear();
 			for (int i = 8; i < 136; i += 8)
 				m_tabCols.push_back(i);
@@ -334,6 +351,24 @@ namespace
 			double w = 1.0 / cpi;
 			if (m_expanded || m_expandedOneLine) w *= 2.0;
 			return w;
+		}
+
+		// Characters per inch used by the margin commands
+		double MarginCpi() const
+		{
+			if (m_elite) return 12.0;
+			return (m_wide && m_condensed) ? 17.16 : 10.0;
+		}
+
+		// Column of ESC Q. Without 8-bit data, bit 7 is normally just the Apple II high bit; but on the
+		// wide carriage 128-137 (132 and 136 columns) would become a useless margin of 0-9: keep them.
+		int NextRightMargin()
+		{
+			const BYTE raw = HasData() ? (*m_data)[m_pos] : 0;
+			const int n = Next(true);
+			if (!m_wide)
+				return n & 0x7F;
+			return (raw >= 128 && raw <= 137) ? raw : n;
 		}
 
 		// --- control ---------------------------------------------------------
@@ -477,12 +512,11 @@ namespace
 					m_formTop = m_vpos;
 				}
 				break;
-			case 'l': m_leftMargin = (Next(true) & 0x7F) / (m_elite ? 12.0 : 10.0); if (m_leftMargin >= CARRIAGE_WIDTH) m_leftMargin = 0; break;
+			case 'l': m_leftMargin = (Next(true) & 0x7F) / MarginCpi(); if (m_leftMargin >= m_carriageW) m_leftMargin = 0; break;
 			case 'Q':
 				{
-					const BYTE n = Next(true) & 0x7F;
-					m_rightMargin = n / (m_elite ? 12.0 : 10.0);
-					if (m_rightMargin <= m_leftMargin || m_rightMargin > CARRIAGE_WIDTH) m_rightMargin = CARRIAGE_WIDTH;
+					m_rightMargin = NextRightMargin() / MarginCpi();
+					if (m_rightMargin <= m_leftMargin || m_rightMargin > m_carriageW) m_rightMargin = m_carriageW;
 				}
 				break;
 			case 'D':	// horizontal tabs, terminated by NUL
@@ -774,11 +808,13 @@ namespace
 		double m_paperW, m_paperH;
 		int m_pagePxW, m_pagePxH;
 		double m_leftOffset;
+		bool m_wide = false;					// FX-100 carriage in use
+		double m_carriageW = CARRIAGE_WIDTH;	// printable width (inches)
 
 		double m_hpos = 0, m_vpos = 0;
 		double m_lineSpacing = 1.0 / 6.0;
 		double m_formLength = 11.0, m_formTop = 0;
-		double m_leftMargin = 0, m_rightMargin = CARRIAGE_WIDTH;
+		double m_leftMargin = 0, m_rightMargin = CARRIAGE_WIDTH;	// set by ResetPrinter
 		std::vector<int> m_tabCols;
 		bool m_elite = false, m_condensed = false, m_expanded = false, m_expandedOneLine = false;
 		bool m_emphasized = false, m_doubleStrike = false, m_italic = false, m_underline = false;

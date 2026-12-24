@@ -61,6 +61,7 @@ std::string PrintSettings::GetDefaultFolder()
 
 void PrintSettings::SetDefaults()
 {
+	printerModel = PRINTER_FX80;
 	eightBit = false;
 	idleSeconds = 7;
 
@@ -143,6 +144,7 @@ void PrintSettings::Load()
 {
 	SetDefaults();
 
+	printerModel = Clamp(ReadInt("Printer model", printerModel), PRINTER_FX80, PRINTER_NUM - 1);
 	eightBit = ReadInt("8-bit data", eightBit) != 0;
 	idleSeconds = (UINT)Clamp(ReadInt("Idle seconds", idleSeconds), 1, 999);
 
@@ -153,6 +155,8 @@ void PrintSettings::Load()
 	paperMode = Clamp(ReadInt("Paper mode", paperMode), CHOICE_FIXED, CHOICE_LAST);
 	paperDefault = Clamp(ReadInt("Paper default", paperDefault), (int)PAPER_LETTER, (int)PAPER_NUM - 1);
 	paperLast = Clamp(ReadInt("Paper last", paperLast), (int)PAPER_LETTER, (int)PAPER_NUM - 1);
+	paperDefault = GetAvailablePaper(printerModel, paperDefault);
+	paperLast = GetAvailablePaper(printerModel, paperLast);
 
 	styleMode = Clamp(ReadInt("Style mode", styleMode), CHOICE_FIXED, CHOICE_LAST);
 	styleDefault = Clamp(ReadInt("Style default", styleDefault), STYLE_DOTMATRIX, STYLE_WINFONT);
@@ -187,6 +191,7 @@ void PrintSettings::Load()
 
 void PrintSettings::Save() const
 {
+	WriteInt("Printer model", printerModel);
 	WriteInt("8-bit data", eightBit);
 	WriteInt("Idle seconds", idleSeconds);
 

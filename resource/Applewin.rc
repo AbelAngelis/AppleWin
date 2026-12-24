@@ -382,7 +382,7 @@ END
 
 IDD_WINPRINTER DIALOGEX 0, 0, 400, 376
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Impressora Epson FX-80 - Configurações"
+CAPTION "Impressora Epson FX-80 / FX-100 - Configurações"
 FONT 8, "MS Shell Dlg", 0, 0, 0x0
 BEGIN
     GROUPBOX        "Destino",IDC_STATIC,7,4,190,94
@@ -461,7 +461,9 @@ BEGIN
     CONTROL         "Padrão",IDC_PRT_PAPER_FIXED,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,6,10,44,10
     COMBOBOX        IDC_PRT_PAPER_DEFAULT,52,8,104,100,CBS_DROPDOWNLIST | WS_VSCROLL | WS_GROUP | WS_TABSTOP
     CONTROL         "Usar o último escolhido",IDC_PRT_PAPER_LAST,"Button",BS_AUTORADIOBUTTON,6,26,170,10
-    LTEXT           "A5, A3, A2, A1 e A0: a impressão é ajustada ao tamanho do papel.",IDC_STATIC,6,46,170,24
+    LTEXT           "A5, A3, A2, A1 e A0: a impressão é ajustada ao tamanho do papel.",IDC_STATIC,6,39,170,16
+    LTEXT           "Impressora emulada:",IDC_STATIC,6,60,68,8
+    COMBOBOX        IDC_PRT_MODEL,75,58,104,40,CBS_DROPDOWNLIST | WS_VSCROLL | WS_GROUP | WS_TABSTOP
     PUSHBUTTON      "?",IDC_PRT_HELP_PAPER,162,8,14,11
 END
 

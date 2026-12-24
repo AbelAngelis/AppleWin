@@ -34,6 +34,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "../StrFormat.h"
 #include "../Language/Language.h"
 
+#include <algorithm>
 #include <cmath>
 #include <condition_variable>
 #include <deque>
@@ -343,7 +344,8 @@ bool WritePdf(const RenderResult& r, const std::string& path, const std::string&
 	SYSTEMTIME st;
 	GetLocalTime(&st);
 	beginObj(3);
-	pdf += StrFormat("<< /Producer (AppleWin - Epson FX-80) /Creator (AppleWin) /CreationDate (D:%04d%02d%02d%02d%02d%02d) /Title (",
+	pdf += StrFormat("<< /Producer (AppleWin - Epson %s) /Creator (AppleWin) /CreationDate (D:%04d%02d%02d%02d%02d%02d) /Title (",
+		r.model == PRINTER_FX100 ? "FX-100" : "FX-80",
 		st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
 	pdf += PdfEscape(title);
 	pdf += ") >>\nendobj\n";
@@ -452,13 +454,33 @@ namespace
 	}
 
 	// Paper of the job in the printer settings: A1 and A0 have no Windows paper number
-	void SetDevModePaper(DEVMODEA* dm, PaperType paper)
+	bool PrinterHasPaper(const char* printerName, short number)
 	{
+		const int count = (int)DeviceCapabilitiesA(printerName, NULL, DC_PAPERS, NULL, NULL);
+		if (count <= 0)
+			return false;
+		std::vector<WORD> papers(count);
+		if (DeviceCapabilitiesA(printerName, NULL, DC_PAPERS, (LPSTR)papers.data(), NULL) <= 0)
+			return false;
+		return std::find(papers.begin(), papers.end(), (WORD)number) != papers.end();
+	}
+
+	void SetDevModePaper(DEVMODEA* dm, PaperType paper, const char* printerName)
+	{
+		if (paper == PAPER_FANFOLD && !PrinterHasPaper(printerName, DMPAPER_FANFOLD_US))
+		{
+			// Most printers can't take 14 7/8" paper: use their own paper on its side (the page is shrunk to fit)
+			dm->dmFields |= DM_ORIENTATION;
+			dm->dmOrientation = DMORIENT_LANDSCAPE;
+			return;
+		}
+
 		short number = 0;
 		switch (paper)
 		{
 		case PAPER_LETTER:	number = DMPAPER_LETTER; break;
 		case PAPER_LEGAL:	number = DMPAPER_LEGAL; break;
+		case PAPER_FANFOLD:	number = DMPAPER_FANFOLD_US; break;
 		case PAPER_A4:		number = DMPAPER_A4; break;
 		case PAPER_A5:		number = DMPAPER_A5; break;
 		case PAPER_A3:		number = DMPAPER_A3; break;
@@ -524,7 +546,7 @@ bool PrintToWindows(const RenderResult& r, const std::string& docName, const std
 			pDevMode = (DEVMODEA*)devModeBuf.data();
 			if (DocumentPropertiesA(NULL, hPrinter, printerName, pDevMode, NULL, DM_OUT_BUFFER) == IDOK)
 			{
-				SetDevModePaper(pDevMode, r.paper);
+				SetDevModePaper(pDevMode, r.paper, printerName);
 				DocumentPropertiesA(NULL, hPrinter, printerName, pDevMode, pDevMode, DM_IN_BUFFER | DM_OUT_BUFFER);
 			}
 			else
@@ -753,6 +775,7 @@ bool ProcessJob(const PrintJob& job, std::string& error, std::vector<std::string
 	RenderOptions opts;
 	opts.paper = job.paper;
 	opts.style = job.style;
+	opts.model = (PrinterModel)s.printerModel;
 	opts.eightBit = s.eightBit;
 
 	RenderResult result;

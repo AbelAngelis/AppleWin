@@ -125,25 +125,33 @@ namespace
 	}
 
 	// Papers in the order the lists show them; each item keeps its PaperType as item data
-	const PaperType kPaperOrder[PAPER_NUM] = { PAPER_LETTER, PAPER_LEGAL, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0 };
+	const PaperType kPaperOrder[PAPER_NUM] = { PAPER_LETTER, PAPER_LEGAL, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0, PAPER_FANFOLD };
 
-	void FillPaperCombo(HWND hDlg, int id, int paper)
+	// Only the papers the printer model can take are listed
+	void FillPaperCombo(HWND hDlg, int id, int model, int paper)
 	{
 		const char* const keys[PAPER_NUM] = { "prt.paper.letter", "prt.paper.a4", "prt.paper.a5",
-			"prt.paper.a3", "prt.paper.a2", "prt.paper.a1", "prt.paper.a0", "prt.paper.legal" };	// In PaperType order
+			"prt.paper.a3", "prt.paper.a2", "prt.paper.a1", "prt.paper.a0", "prt.paper.legal", "prt.paper.fanfold" };	// In PaperType order
 		HWND owner = Owner(hDlg, id);
 		SendDlgItemMessageW(owner, id, CB_RESETCONTENT, 0, 0);
-		int sel = 0;
-		for (int i = 0; i < PAPER_NUM; i++)
+		LRESULT sel = 0;
+		for (const PaperType p : kPaperOrder)
 		{
-			const PaperType p = kPaperOrder[i];
-			SendDlgItemMessageW(owner, id, CB_ADDSTRING, 0, (LPARAM)Lang::TextW(keys[p]).c_str());
-			SendDlgItemMessageW(owner, id, CB_SETITEMDATA, i, (LPARAM)p);
+			if (!IsPaperAvailable(model, p))
+				continue;
+			const LRESULT item = SendDlgItemMessageW(owner, id, CB_ADDSTRING, 0, (LPARAM)Lang::TextW(keys[p]).c_str());
+			SendDlgItemMessageW(owner, id, CB_SETITEMDATA, item, (LPARAM)p);
 			if (p == paper)
-				sel = i;
+				sel = item;
 		}
 		SendDlgItemMessageW(owner, id, CB_SETCURSEL, sel, 0);
 		Lang::FitComboDropWidth(GetDlgItem(owner, id));
+	}
+
+	void FillModelCombo(HWND hDlg, int id, int sel)
+	{
+		const char* const keys[PRINTER_NUM] = { "prt.model.fx80", "prt.model.fx100" };
+		FillCombo(hDlg, id, keys, PRINTER_NUM, sel);
 	}
 
 	void FillStyleCombo(HWND hDlg, int id, int sel)
@@ -316,7 +324,8 @@ namespace
 		FillPrinterCombo(hDlg, s.printerName);
 
 		CheckRadioButton(Owner(hDlg, IDC_PRT_PAPER_FIXED), IDC_PRT_PAPER_FIXED, IDC_PRT_PAPER_LAST, s.paperMode == CHOICE_LAST ? IDC_PRT_PAPER_LAST : IDC_PRT_PAPER_FIXED);
-		FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, s.paperDefault);
+		FillModelCombo(hDlg, IDC_PRT_MODEL, s.printerModel);
+		FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, s.printerModel, s.paperDefault);
 		CheckRadioButton(Owner(hDlg, IDC_PRT_STYLE_FIXED), IDC_PRT_STYLE_FIXED, IDC_PRT_STYLE_LAST, s.styleMode == CHOICE_LAST ? IDC_PRT_STYLE_LAST : IDC_PRT_STYLE_FIXED);
 		FillStyleCombo(hDlg, IDC_PRT_STYLE_DEFAULT, s.styleDefault);
 
@@ -359,7 +368,9 @@ namespace
 		s.printerName = GetSelectedPrinter(hDlg);
 
 		s.paperMode = GetCheck(hDlg, IDC_PRT_PAPER_LAST) ? CHOICE_LAST : CHOICE_FIXED;
+		s.printerModel = GetComboSel(hDlg, IDC_PRT_MODEL);
 		s.paperDefault = GetPaperSel(hDlg, IDC_PRT_PAPER_DEFAULT);
+		s.paperLast = GetAvailablePaper(s.printerModel, s.paperLast);
 		s.styleMode = GetCheck(hDlg, IDC_PRT_STYLE_LAST) ? CHOICE_LAST : CHOICE_FIXED;
 		s.styleDefault = GetComboSel(hDlg, IDC_PRT_STYLE_DEFAULT);
 
@@ -454,6 +465,19 @@ namespace
 		Enable(hDlg, IDC_PRT_EXAMPLE_COPY, havePath);
 		Enable(hDlg, IDC_PRT_EXAMPLE_OPEN, havePath);
 		Enable(hDlg, IDC_PRT_OPEN_AFTER, havePath);
+	}
+
+	// Another printer model: the FX-100 starts with its wide paper; the FX-80 cannot take it.
+	// The paper of "use the last one chosen" follows the same rule.
+	void OnModelChanged(HWND hDlg, PrintSettings& s)
+	{
+		const int model = GetComboSel(hDlg, IDC_PRT_MODEL);
+		if (model == s.printerModel)
+			return;
+		s.printerModel = model;
+		const PaperType paper = (model == PRINTER_FX100) ? PAPER_FANFOLD : GetAvailablePaper(model, GetPaperSel(hDlg, IDC_PRT_PAPER_DEFAULT));
+		s.paperLast = (model == PRINTER_FX100) ? PAPER_FANFOLD : GetAvailablePaper(model, s.paperLast);
+		FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, model, paper);
 	}
 
 	//-----------------------------------------------------------------------
@@ -706,7 +730,16 @@ namespace
 					PrintSettings def;
 					state->updating = true;
 					SettingsToDialog(hDlg, def);
+					state->settings.printerModel = def.printerModel;
 					state->updating = false;
+					UpdateDialogState(hDlg);
+				}
+				return TRUE;
+
+			case IDC_PRT_MODEL:
+				if (HIWORD(wparam) == CBN_SELCHANGE)
+				{
+					OnModelChanged(hDlg, state->settings);
 					UpdateDialogState(hDlg);
 				}
 				return TRUE;
@@ -750,7 +783,8 @@ namespace
 			{
 				// The static texts were translated already; refresh the lists and the example
 				state->updating = true;
-				FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, GetPaperSel(hDlg, IDC_PRT_PAPER_DEFAULT));
+				FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, GetComboSel(hDlg, IDC_PRT_MODEL), GetPaperSel(hDlg, IDC_PRT_PAPER_DEFAULT));
+				FillModelCombo(hDlg, IDC_PRT_MODEL, GetComboSel(hDlg, IDC_PRT_MODEL));
 				FillStyleCombo(hDlg, IDC_PRT_STYLE_DEFAULT, GetComboSel(hDlg, IDC_PRT_STYLE_DEFAULT));
 				FillPrinterCombo(hDlg, GetSelectedPrinter(hDlg));
 				state->updating = false;
@@ -794,7 +828,7 @@ namespace
 				SetTextUtf8(hDlg, IDC_PRT_JOB_INFO, info);
 				SetDlgItemTextA(hDlg, IDC_PRT_JOB_NAME, job->typedName.c_str());
 				Enable(hDlg, IDC_PRT_JOB_NAME, job->settings.nameMode != NAME_APP);
-				FillPaperCombo(hDlg, IDC_PRT_JOB_PAPER, job->paper);
+				FillPaperCombo(hDlg, IDC_PRT_JOB_PAPER, job->settings.printerModel, job->paper);
 				FillStyleCombo(hDlg, IDC_PRT_JOB_STYLE, job->style);
 				SetForegroundWindow(hDlg);
 			}

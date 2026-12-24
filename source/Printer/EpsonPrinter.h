@@ -12,8 +12,9 @@
 namespace Printer
 {
 	// The values are saved in the settings: only add new ones at the end
-	enum PaperType { PAPER_LETTER = 0, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0, PAPER_LEGAL, PAPER_NUM };	// New sizes go at the end: settings store the number
+	enum PaperType { PAPER_LETTER = 0, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0, PAPER_LEGAL, PAPER_FANFOLD, PAPER_NUM };	// New sizes go at the end: settings store the number
 	enum TextStyle { STYLE_DOTMATRIX = 0, STYLE_WINFONT = 1 };
+	enum PrinterModel { PRINTER_FX80 = 0, PRINTER_FX100 = 1, PRINTER_NUM };	// FX-100: FX-80 with a 13.6" carriage
 
 	struct PaperSize
 	{
@@ -23,7 +24,11 @@ namespace Printer
 	PaperSize GetPaperSize(PaperType paper);
 	const char* GetPaperName(PaperType paper);
 
-	// The page the FX-80 prints on: Letter, or A4 for every A size. The output (PDF page,
+	// The 14 7/8" paper only fits the FX-100
+	bool IsPaperAvailable(int model, int paper);
+	PaperType GetAvailablePaper(int model, int paper);	// the paper, or Letter if the printer can't take it
+
+	// The page the printer prints on: Letter, Legal and 14 7/8" as they are, or A4 for every A size. The output (PDF page,
 	// Windows paper) uses the chosen paper, with the page scaled to it (same proportions).
 	PaperType GetLayoutPaper(PaperType paper);
 	double GetPaperScale(PaperType paper);	// chosen paper width / layout paper width
@@ -65,6 +70,7 @@ namespace Printer
 	{
 		PaperType paper = PAPER_LETTER;
 		TextStyle style = STYLE_DOTMATRIX;
+		PrinterModel model = PRINTER_FX80;
 		bool eightBit = false;		// false: strip bit 7 from every byte (Apple II compatible)
 	};
 
@@ -74,6 +80,7 @@ namespace Printer
 		std::string text;							// plain text (CRLF line ends, FF as \f)
 		double dpi = 0;
 		PaperType paper = PAPER_LETTER;
+		PrinterModel model = PRINTER_FX80;
 	};
 
 	// Render a complete print job

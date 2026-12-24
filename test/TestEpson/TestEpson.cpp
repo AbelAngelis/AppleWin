@@ -223,6 +223,45 @@ static int SelfTest()
 		RemoveDirectoryA(jd.c_str());
 	}
 
+	// FX-80 / FX-100: columns per line (an automatic wrap adds a line to the text)
+	{
+		auto lines = [](PrinterModel model, PaperType paper, const std::string& setup, int cols, bool eightBit = false)
+		{
+			const std::string text = setup + std::string(cols, 'X') + "\r\n";
+			RenderOptions o;
+			o.model = model; o.paper = paper; o.eightBit = eightBit;
+			RenderResult r;
+			Render(std::vector<BYTE>(text.begin(), text.end()), o, r);
+			int n = 0;
+			for (char c : r.text) if (c == '\n') n++;
+			return n;
+		};
+		auto check = [&](int got, int want, const char* what) { Check(got == want, what, std::to_string(got) + " linha(s)"); };
+		const std::string cond = "\x0f";
+
+		check(lines(PRINTER_FX80, PAPER_LETTER, "", 80), 1, "FX-80: 80 colunas em 1 linha");
+		check(lines(PRINTER_FX80, PAPER_LETTER, "", 81), 2, "FX-80: 81 colunas quebram");
+		check(lines(PRINTER_FX80, PAPER_LETTER, cond, 132), 1, "FX-80 condensado: 132 colunas em 1 linha");
+		check(lines(PRINTER_FX100, PAPER_FANFOLD, "", 136), 1, "FX-100: 136 colunas em 1 linha");
+		check(lines(PRINTER_FX100, PAPER_FANFOLD, "", 137), 2, "FX-100: 137 colunas quebram");
+		check(lines(PRINTER_FX100, PAPER_FANFOLD, cond, 233), 1, "FX-100 condensado: 233 colunas em 1 linha");
+		check(lines(PRINTER_FX100, PAPER_FANFOLD, cond, 234), 2, "FX-100 condensado: 234 colunas quebram");
+		check(lines(PRINTER_FX100, PAPER_LETTER, "", 81), 2, "FX-100 em Carta: quebra em 80 colunas");
+		check(lines(PRINTER_FX80, PAPER_FANFOLD, "", 81), 2, "FX-80 nao usa o papel de 14 7/8");
+		check(lines(PRINTER_FX100, PAPER_FANFOLD, "\x1bQ\x84", 132), 1, "FX-100 ESC Q 132: 132 colunas em 1 linha");
+		check(lines(PRINTER_FX100, PAPER_FANFOLD, "\x1bQ\x84", 133), 2, "FX-100 ESC Q 132: 133 quebram");
+		check(lines(PRINTER_FX100, PAPER_FANFOLD, "\x1bQ\x84", 133, true), 2, "FX-100 ESC Q 132 com 8 bits: 133 quebram");
+		check(lines(PRINTER_FX100, PAPER_FANFOLD, "\x1bQ\xD0", 81), 2, "FX-100 ESC Q 80 com o bit alto do Apple: 81 quebram");
+
+		PrintSettings ps;
+		ps.printerModel = PRINTER_FX100; ps.paperMode = CHOICE_FIXED; ps.paperDefault = PAPER_FANFOLD;
+		Check(ps.EffectivePaper() == PAPER_FANFOLD, "FX-100 usa o papel de 14 7/8", "");
+		ps.printerModel = PRINTER_FX80;
+		Check(ps.EffectivePaper() == PAPER_LETTER, "FX-80: 14 7/8 volta para Carta", "");
+		ps.paperMode = CHOICE_LAST; ps.paperLast = PAPER_FANFOLD;
+		Check(ps.EffectivePaper() == PAPER_LETTER, "FX-80: ultimo papel 14 7/8 volta para Carta", "");
+	}
+
 	printf("\n%d falha(s)\n", g_failures);
 	return g_failures ? 1 : 0;
 }
@@ -234,7 +273,7 @@ int main(int argc, char** argv)
 
 	if (argc < 3)
 	{
-		printf("Uso: TestEpson <entrada.prn> <pasta_saida> [a4] [font] [8bit]\n       TestEpson --selftest\n");
+		printf("Uso: TestEpson <entrada.prn> <pasta_saida> [a4|legal|fanfold|...] [fx100] [font] [8bit]\n       TestEpson --selftest\n");
 		return 2;
 	}
 
@@ -243,6 +282,8 @@ int main(int argc, char** argv)
 	{
 		if (!_stricmp(argv[i], "a4")) opts.paper = Printer::PAPER_A4;
 		if (!_stricmp(argv[i], "legal")) opts.paper = Printer::PAPER_LEGAL;
+		if (!_stricmp(argv[i], "fanfold")) opts.paper = Printer::PAPER_FANFOLD;
+		if (!_stricmp(argv[i], "fx100")) opts.model = Printer::PRINTER_FX100;
 		if (!_stricmp(argv[i], "a5")) opts.paper = Printer::PAPER_A5;
 		if (!_stricmp(argv[i], "a3")) opts.paper = Printer::PAPER_A3;
 		if (!_stricmp(argv[i], "a2")) opts.paper = Printer::PAPER_A2;
