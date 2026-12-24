@@ -1377,12 +1377,12 @@ LRESULT Win32Frame::WndProc(
 				GetPravets().ToggleP8ACapsLock();	// F10: Toggles Pravets8A Capslock
 			}
 		}
-		else if (wparam == VK_F11 && KeybGetCtrlStatus())	// Ctrl+F11: save state without a dialog
+		else if (wparam == VK_F11 && !KeybGetCtrlStatus())	// F11: save state without a dialog
 		{
 			if (GetPropertySheet().SaveStateSilent(window))
 				Snapshot_SaveState();
 		}
-		else if (wparam == VK_F11 && !KeybGetCtrlStatus())	// Save state (F11)
+		else if (wparam == VK_F11)					// Save state with a dialog (Ctrl+F11)
 		{
 			SoundCore_SetFade(FADE_OUT);
 			if(GetPropertySheet().SaveStateSelectImage(window, true))
@@ -1391,12 +1391,12 @@ LRESULT Win32Frame::WndProc(
 			}
 			SoundCore_SetFade(FADE_IN);
 		}
-		else if (wparam == VK_F12 && KeybGetCtrlStatus())	// Ctrl+F12: load the last save state without a dialog
+		else if (wparam == VK_F12 && !KeybGetCtrlStatus())	// F12: load the last save state without a dialog
 		{
-			if (GetPropertySheet().LoadStateLast())
+			if (GetPropertySheet().LoadStateLast(window))
 				Snapshot_LoadState();
 		}
-		else if (wparam == VK_F12)					// Load state (F12)
+		else if (wparam == VK_F12)					// Load state with a dialog (Ctrl+F12)
 		{
 			SoundCore_SetFade(FADE_OUT);
 			if(GetPropertySheet().SaveStateSelectImage(window, false))
@@ -1985,7 +1985,7 @@ LRESULT Win32Frame::WndProc(
       break;
     }
 
-    case WM_USER_SAVESTATE:		// Save state (Advanced tab button): same as F11
+    case WM_USER_SAVESTATE:		// Save state (Advanced tab button): same as Ctrl+F11
 		if (GetPropertySheet().SaveStateSelectImage(window, true))
 			Snapshot_SaveState();
 		break;

@@ -252,11 +252,11 @@ BEGIN
     CONTROL         "Save state on e&xit",IDC_SAVESTATE_ON_EXIT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,120,186,10
     LTEXT           "During emulation:",IDC_STATIC,84,135,115,8
     PUSHBUTTON      "Sa&ve State",IDC_SAVESTATE,13,146,66,15
-    LTEXT           "F11 (opens file dialog)",IDC_STATIC,84,145,115,8
-    LTEXT           "Ctrl+F11 (does not open dialog)",IDC_STATIC,84,154,115,8
+    LTEXT           "F11 (does not open dialog)",IDC_STATIC,84,145,115,8
+    LTEXT           "Ctrl+F11 (opens file dialog)",IDC_STATIC,84,154,115,8
     PUSHBUTTON      "&Load State",IDC_LOADSTATE,13,169,66,15
-    LTEXT           "F12 (opens file dialog)",IDC_STATIC,84,168,115,8
-    LTEXT           "Ctrl+F12 (does not open dialog)",IDC_STATIC,84,177,115,8
+    LTEXT           "F12 (does not open dialog)",IDC_STATIC,84,168,115,8
+    LTEXT           "Ctrl+F12 (opens file dialog)",IDC_STATIC,84,177,115,8
     PUSHBUTTON      "CiderPress path...",IDC_CIDERPRESS_BROWSE,5,194,70,14
     EDITTEXT        IDC_CIDERPRESS_FILENAME,80,195,128,12,ES_AUTOHSCROLL | ES_READONLY
     LTEXT           "&Clone:",IDC_STATIC,5,219,40,8

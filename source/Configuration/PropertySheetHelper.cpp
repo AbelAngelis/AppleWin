@@ -270,7 +270,7 @@ bool CPropertySheetHelper::SaveStateSelectImage(HWND hWindow, const char* pszTit
 #define REGVALUE_SAVESTATE_NAMEMODE		"Save State Name"
 #define REGVALUE_SAVESTATE_TYPEDNAME	"Save State Typed Name"
 #define REGVALUE_SAVESTATE_NUMBERING	"Save State Numbering"
-#define REGVALUE_SAVESTATE_LASTSAVED	"Save State Last Saved"	// for Ctrl+F12 (inserting a disk changes the current name)
+#define REGVALUE_SAVESTATE_LASTSAVED	"Save State Last Saved"	// for F12 (inserting a disk changes the current name)
 
 SaveStateOptions SaveStateOptions_Load()
 {
@@ -352,6 +352,47 @@ namespace
 		FindClose(find);
 		return highest + 1;
 	}
+
+	// "folder\\Game_012.aws.yaml" -> "Game"
+	std::string GetSaveStateBaseName(const std::string& filename)
+	{
+		const std::string ext = ".aws.yaml";
+		std::string base = filename;
+		if (base.size() > ext.size() && _stricmp(base.c_str() + base.size() - ext.size(), ext.c_str()) == 0)
+			base.resize(base.size() - ext.size());
+		const size_t digits = base.find_last_not_of("0123456789");
+		if (digits != std::string::npos && digits > 0 && base[digits] == '_' && base.size() - digits > 3)	// _NNN: 3 digits or more
+			base.resize(digits);
+		return base;
+	}
+
+	// The most recent save state of the same program (<base>.aws.yaml, <base>_NNN.aws.yaml) still in the folder.
+	// Other programs' files are never chosen. Empty: none
+	std::string FindPreviousSaveState(const std::string& pathname)
+	{
+		const size_t slash = pathname.find_last_of(PATH_SEPARATOR);
+		const std::string folder = (slash == std::string::npos) ? "" : pathname.substr(0, slash + 1);
+		const std::string base = GetSaveStateBaseName(pathname.substr(folder.size()));
+
+		std::string newest;
+		FILETIME newestTime = { 0, 0 };
+		WIN32_FIND_DATAA fd;
+		HANDLE find = FindFirstFileA((folder + base + "*.aws.yaml").c_str(), &fd);
+		if (find == INVALID_HANDLE_VALUE)
+			return newest;
+		do
+		{
+			if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || _stricmp(GetSaveStateBaseName(fd.cFileName).c_str(), base.c_str()) != 0)
+				continue;
+			if (newest.empty() || CompareFileTime(&fd.ftLastWriteTime, &newestTime) > 0)
+			{
+				newest = folder + fd.cFileName;
+				newestTime = fd.ftLastWriteTime;
+			}
+		} while (FindNextFileA(find, &fd));
+		FindClose(find);
+		return newest;
+	}
 }
 
 // The Save State folder: the Advanced tab's default folder, else the current save-state file's folder
@@ -369,7 +410,7 @@ std::string CPropertySheetHelper::SaveStateFolder()
 }
 
 // Chooses the file from the Save State options (folder, name, numbering):
-// F11 and "Save State" open the Save dialog with it, Ctrl+F11 (silent) saves directly
+// Ctrl+F11 and "Save State" open the Save dialog with it, F11 (silent) saves directly
 bool CPropertySheetHelper::SaveStateWithOptions(HWND hWindow, bool silent)
 {
 	const SaveStateOptions options = SaveStateOptions_Load();
@@ -414,17 +455,31 @@ bool CPropertySheetHelper::SaveStateWithOptions(HWND hWindow, bool silent)
 	return true;
 }
 
-// Ctrl+F12: makes the last file saved by F11, Ctrl+F11 or "Save State" the current one
-bool CPropertySheetHelper::SelectLastSavedState()
+// F12: makes the last file saved by F11, Ctrl+F11 or "Save State" the current one.
+// If that file was deleted, uses the previous save state of the same program
+bool CPropertySheetHelper::SelectLastSavedState(HWND hWindow)
 {
 	char last[MAX_PATH] = "";
 	RegLoadString(REG_CONFIG, REGVALUE_SAVESTATE_LASTSAVED, true, last, MAX_PATH, "");
-	if (*last && GetFileAttributesA(last) != INVALID_FILE_ATTRIBUTES)
+	std::string pathname = *last ? std::string(last) : Snapshot_GetPathname();	// nothing saved yet: the current save-state file
+
+	if (GetFileAttributesA(pathname.c_str()) == INVALID_FILE_ATTRIBUTES)
 	{
-		Snapshot_SetFilename(last);
-		RegSaveString(REG_CONFIG, REGVALUE_SAVESTATE_FILENAME, true, Snapshot_GetPathname());
+		const std::string previous = FindPreviousSaveState(pathname);
+		if (previous.empty())
+		{
+			const std::wstring text = Lang::TextW("ss.load.notfound") + L"\n\n" + Lang::Utf8ToWide(Lang::AcpToUtf8(pathname));
+			std::wstring title = Lang::TextW("&Load State");
+			title.erase(std::remove(title.begin(), title.end(), L'&'), title.end());
+			MessageBoxW(hWindow, text.c_str(), title.c_str(), MB_ICONWARNING | MB_OK | MB_SETFOREGROUND);
+			return false;
+		}
+		pathname = previous;
 	}
-	return !Snapshot_GetPathname().empty();	// else: the current save-state file
+
+	Snapshot_SetFilename(pathname);
+	RegSaveString(REG_CONFIG, REGVALUE_SAVESTATE_FILENAME, true, Snapshot_GetPathname());
+	return true;
 }
 
 void CPropertySheetHelper::PostMsgAfterClose(HWND hWnd, PAGETYPE page)

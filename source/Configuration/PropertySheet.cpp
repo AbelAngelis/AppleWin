@@ -84,13 +84,13 @@ uint32_t CPropertySheet::GetVolumeMax()
 	return m_PageConfig.GetVolumeMax();
 }
 
-// Called when Ctrl+F11 is pressed
+// Called when F11 is pressed
 bool CPropertySheet::SaveStateSilent(HWND hWindow)
 {
 	return m_PropertySheetHelper.SaveStateWithOptions(hWindow, true);
 }
 
-// Called when F11/F12 is pressed
+// Called when Ctrl+F11/Ctrl+F12 is pressed
 bool CPropertySheet::SaveStateSelectImage(HWND hWindow, bool bSave)
 {
 	if (bSave)
@@ -98,7 +98,7 @@ bool CPropertySheet::SaveStateSelectImage(HWND hWindow, bool bSave)
 
 	if(m_PropertySheetHelper.SaveStateSelectImage(hWindow, bSave ? "Select Save State file"
 																 : "Select Load State file", bSave,
-												  m_PropertySheetHelper.SaveStateFolder()))	// Same folder as F11
+												  m_PropertySheetHelper.SaveStateFolder()))	// Same folder as Ctrl+F11
 	{
 		m_PropertySheetHelper.SaveStateUpdate();
 		return true;

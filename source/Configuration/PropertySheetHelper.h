@@ -40,7 +40,7 @@ public:
 	bool SaveStateSelectImage(HWND hWindow, const char* pszTitle, bool bSave, const std::string& initialDir = "", const std::string& initialName = "");
 	bool SaveStateWithOptions(HWND hWindow, bool silent);
 	std::string SaveStateFolder();
-	bool SelectLastSavedState();
+	bool SelectLastSavedState(HWND hWindow);
 	void PostMsgAfterClose(HWND hWnd, PAGETYPE page);
 
 	void ResetPageMask() { m_bmPages = 0; }	// Req'd because cancelling doesn't clear the page-mask
