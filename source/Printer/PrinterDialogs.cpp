@@ -156,8 +156,8 @@ namespace
 
 	void FillStyleCombo(HWND hDlg, int id, int sel)
 	{
-		const char* const keys[] = { "prt.style.dot", "prt.style.font" };
-		FillCombo(hDlg, id, keys, 2, sel);
+		const char* const keys[STYLE_NUM] = { "prt.style.fx80", "prt.style.font", "prt.style.apple40", "prt.style.apple80" };	// In TextStyle order
+		FillCombo(hDlg, id, keys, STYLE_NUM, sel);
 	}
 
 	// Windows printers in the list: index 0 = the Windows default printer ("")
@@ -328,6 +328,7 @@ namespace
 		FillPaperCombo(hDlg, IDC_PRT_PAPER_DEFAULT, s.printerModel, s.paperDefault);
 		CheckRadioButton(Owner(hDlg, IDC_PRT_STYLE_FIXED), IDC_PRT_STYLE_FIXED, IDC_PRT_STYLE_LAST, s.styleMode == CHOICE_LAST ? IDC_PRT_STYLE_LAST : IDC_PRT_STYLE_FIXED);
 		FillStyleCombo(hDlg, IDC_PRT_STYLE_DEFAULT, s.styleDefault);
+		SetDlgItemTextA(Owner(hDlg, IDC_PRT_STYLE_FONT), IDC_PRT_STYLE_FONT, s.windowsFont.c_str());
 
 		SetCheck(hDlg, IDC_PRT_8BIT, s.eightBit);
 		SendDlgItemMessageA(Owner(hDlg, IDC_PRT_IDLE_SPIN), IDC_PRT_IDLE_SPIN, UDM_SETRANGE, 0, MAKELONG(999, 1));
@@ -373,6 +374,7 @@ namespace
 		s.paperLast = GetAvailablePaper(s.printerModel, s.paperLast);
 		s.styleMode = GetCheck(hDlg, IDC_PRT_STYLE_LAST) ? CHOICE_LAST : CHOICE_FIXED;
 		s.styleDefault = GetComboSel(hDlg, IDC_PRT_STYLE_DEFAULT);
+		s.windowsFont = GetText(hDlg, IDC_PRT_STYLE_FONT);
 
 		s.eightBit = GetCheck(hDlg, IDC_PRT_8BIT);
 		UINT idle = GetUInt(hDlg, IDC_PRT_IDLE, s.idleSeconds);
@@ -423,6 +425,10 @@ namespace
 
 		Enable(hDlg, IDC_PRT_PAPER_DEFAULT, s.paperMode == CHOICE_FIXED);
 		Enable(hDlg, IDC_PRT_STYLE_DEFAULT, s.styleMode == CHOICE_FIXED);
+		// The font is only chosen for the Windows font style
+		const int showFont = s.styleDefault == STYLE_WINFONT ? SW_SHOW : SW_HIDE;
+		ShowWindow(GetDlgItem(Owner(hDlg, IDC_PRT_STYLE_FONT), IDC_PRT_STYLE_FONT), showFont);
+		ShowWindow(GetDlgItem(Owner(hDlg, IDC_PRT_STYLE_CHOOSE), IDC_PRT_STYLE_CHOOSE), showFont);
 		Enable(hDlg, IDC_PRT_TYPEDNAME, s.nameMode != NAME_APP);
 
 		const bool affix = s.affixMode != AFFIX_NONE;
@@ -574,6 +580,24 @@ namespace
 				SetDlgItemTextW(hDlg, IDC_PRT_FOLDER, path);
 			CoTaskMemFree(pidl);
 		}
+	}
+
+	// Windows font list. Only the typeface matters: the printer sets the size and the style
+	void ChooseWindowsFont(HWND hDlg)
+	{
+		LOGFONTA lf = {0};
+		lf.lfHeight = -16;	// for the sample shown by the dialog
+		lf.lfWeight = FW_NORMAL;
+		lf.lfCharSet = ANSI_CHARSET;
+		strncpy_s(lf.lfFaceName, GetText(hDlg, IDC_PRT_STYLE_FONT).c_str(), _TRUNCATE);
+		CHOOSEFONTA cf = {0};
+		cf.lStructSize = sizeof(cf);
+		cf.hwndOwner = hDlg;
+		cf.lpLogFont = &lf;
+		cf.Flags = CF_SCREENFONTS | CF_INITTOLOGFONTSTRUCT | CF_SCALABLEONLY | CF_SCRIPTSONLY | CF_NOVERTFONTS
+			| CF_FORCEFONTEXIST | CF_NOSCRIPTSEL;
+		if (ChooseFontA(&cf) && lf.lfFaceName[0])
+			SetDlgItemTextA(Owner(hDlg, IDC_PRT_STYLE_FONT), IDC_PRT_STYLE_FONT, lf.lfFaceName);
 	}
 
 	//-----------------------------------------------------------------------
@@ -742,6 +766,10 @@ namespace
 					OnModelChanged(hDlg, state->settings);
 					UpdateDialogState(hDlg);
 				}
+				return TRUE;
+
+			case IDC_PRT_STYLE_CHOOSE:
+				ChooseWindowsFont(hDlg);
 				return TRUE;
 
 			case IDC_PRT_FOLDER_BROWSE:

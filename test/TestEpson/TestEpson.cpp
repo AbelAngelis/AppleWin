@@ -20,6 +20,9 @@ bool RegLoadString(LPCTSTR, LPCTSTR, bool, LPTSTR, uint32_t) { return false; }
 bool RegLoadValue(LPCTSTR, LPCTSTR, bool, uint32_t*) { return false; }
 void RegSaveString(LPCTSTR, LPCTSTR, bool, const std::string&) {}
 
+// Stand-in for NTSC_CharSet.cpp: the video ROM is read from the resource folder
+unsigned char csbits_enhanced2e[2][256][8];
+
 static std::vector<BYTE> ReadFile(const char* path)
 {
 	std::vector<BYTE> data;
@@ -262,18 +265,68 @@ static int SelfTest()
 		Check(ps.EffectivePaper() == PAPER_LETTER, "FX-80: ultimo papel 14 7/8 volta para Carta", "");
 	}
 
+	// Line feeds and margin
+	{
+		auto render = [](const std::string& text, TextStyle style, RenderResult& r)
+		{
+			RenderOptions o;
+			o.style = style;
+			Render(std::vector<BYTE>(text.begin(), text.end()), o, r);
+		};
+		auto firstInk = [](const Page& p)
+		{
+			for (int x = 0; x < p.Width(); x++)
+				for (int y = 0; y < p.Height(); y++)
+					if (p.Bits()[y * p.Stride() + (x >> 3)] & (0x80 >> (x & 7))) return x;
+			return -1;
+		};
+		RenderResult r;
+		render("A\rB\rC\r", STYLE_FX80, r);
+		Check(r.text == "A\r\nB\r\nC\r\n", "sem LF: cada CR avanca a linha", r.text);
+		render("\x1b" "Q\x0a" "A\rB\rC\r", STYLE_FX80, r);
+		Check(r.text == "A\r\nB\r\nC\r\n", "0x0A como parametro nao e LF", r.text);
+		render("A\r\nB\r\nC\r\n", STYLE_FX80, r);
+		Check(r.text == "A\r\nB\r\nC\r\n", "com LF: sem avanco a mais", r.text);
+		render(std::string(81, 'X') + "\rB\r", STYLE_FX80, r);
+		Check(r.text == std::string(80, 'X') + "\r\nX\r\nB\r\n", "quebra automatica nao conta como LF", r.text);
+
+		const TextStyle styles[] = { STYLE_FX80, STYLE_WINFONT, STYLE_APPLE40, STYLE_APPLE80 };
+		for (TextStyle st2 : styles)
+		{
+			render("H\r", st2, r);
+			const int x0 = r.pages.empty() ? -1 : firstInk(*r.pages[0]);
+			render("\x1bl\x05H\r", st2, r);
+			const int x1 = r.pages.empty() ? -1 : firstInk(*r.pages[0]);
+			Check(x0 >= 0 && x1 - x0 == 5 * 36, ("ESC l vale na mesma linha, estilo " + std::to_string(st2)).c_str(), std::to_string(x1 - x0) + " pontos");
+		}
+	}
+
 	printf("\n%d falha(s)\n", g_failures);
 	return g_failures ? 1 : 0;
 }
 
+static void LoadVideoRom(const char* exe)
+{
+	std::string path = exe;	// test\TestEpson\out\TestEpson.exe
+	path = path.substr(0, path.find_last_of("\\/") + 1) + "..\\..\\..\\resource\\Apple2e_Enhanced_Video.rom";
+	const std::vector<BYTE> rom = ReadFile(path.c_str());
+	if (rom.size() < 0x800) { printf("ROM de video nao encontrada: %s\n", path.c_str()); return; }
+	for (int i = 0; i < 0x800; i++)
+		csbits_enhanced2e[0][i >> 3][i & 7] = rom[i] ^ 0xff;
+}
+
 int main(int argc, char** argv)
 {
+	char exe[MAX_PATH] = "";
+	GetModuleFileNameA(NULL, exe, MAX_PATH);
+	LoadVideoRom(exe);
+
 	if (argc >= 2 && strcmp(argv[1], "--selftest") == 0)
 		return SelfTest();
 
 	if (argc < 3)
 	{
-		printf("Uso: TestEpson <entrada.prn> <pasta_saida> [a4|legal|fanfold|...] [fx100] [font] [8bit]\n       TestEpson --selftest\n");
+		printf("Uso: TestEpson <entrada.prn> <pasta_saida> [a4|legal|fanfold|...] [fx100] [font|font=Nome|apple40|apple80] [8bit]\n       TestEpson --selftest\n");
 		return 2;
 	}
 
@@ -290,6 +343,9 @@ int main(int argc, char** argv)
 		if (!_stricmp(argv[i], "a1")) opts.paper = Printer::PAPER_A1;
 		if (!_stricmp(argv[i], "a0")) opts.paper = Printer::PAPER_A0;
 		if (!_stricmp(argv[i], "font")) opts.style = Printer::STYLE_WINFONT;
+		if (!_strnicmp(argv[i], "font=", 5)) { opts.style = Printer::STYLE_WINFONT; opts.fontName = argv[i] + 5; }
+		if (!_stricmp(argv[i], "apple40")) opts.style = Printer::STYLE_APPLE40;
+		if (!_stricmp(argv[i], "apple80")) opts.style = Printer::STYLE_APPLE80;
 		if (!_stricmp(argv[i], "8bit")) opts.eightBit = true;
 	}
 

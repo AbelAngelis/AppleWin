@@ -74,8 +74,9 @@ void PrintSettings::SetDefaults()
 	paperLast = PAPER_LETTER;
 
 	styleMode = CHOICE_FIXED;
-	styleDefault = STYLE_DOTMATRIX;
-	styleLast = STYLE_DOTMATRIX;
+	styleDefault = STYLE_APPLE40;
+	styleLast = STYLE_APPLE40;
+	windowsFont = "Courier New";
 
 	folder = GetDefaultFolder();
 	subfolderPerProgram = true;
@@ -159,8 +160,10 @@ void PrintSettings::Load()
 	paperLast = GetAvailablePaper(printerModel, paperLast);
 
 	styleMode = Clamp(ReadInt("Style mode", styleMode), CHOICE_FIXED, CHOICE_LAST);
-	styleDefault = Clamp(ReadInt("Style default", styleDefault), STYLE_DOTMATRIX, STYLE_WINFONT);
-	styleLast = Clamp(ReadInt("Style last", styleLast), STYLE_DOTMATRIX, STYLE_WINFONT);
+	styleDefault = Clamp(ReadInt("Style default", styleDefault), STYLE_FX80, STYLE_NUM - 1);
+	styleLast = Clamp(ReadInt("Style last", styleLast), STYLE_FX80, STYLE_NUM - 1);
+	windowsFont = ReadStr("Windows font", windowsFont);
+	if (windowsFont.empty()) windowsFont = "Courier New";
 
 	folder = ReadStr("Folder", folder);
 	if (folder.empty()) folder = GetDefaultFolder();
@@ -206,6 +209,7 @@ void PrintSettings::Save() const
 	WriteInt("Style mode", styleMode);
 	WriteInt("Style default", styleDefault);
 	WriteInt("Style last", styleLast);
+	WriteStr("Windows font", windowsFont);
 
 	WriteStr("Folder", folder);
 	WriteInt("Subfolder per program", subfolderPerProgram);

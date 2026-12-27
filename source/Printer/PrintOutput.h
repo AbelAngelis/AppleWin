@@ -17,7 +17,7 @@ namespace Printer
 		SYSTEMTIME time = {0};		// end of job (local time)
 		PrintSettings settings;		// snapshot of the settings
 		PaperType paper = PAPER_LETTER;
-		TextStyle style = STYLE_DOTMATRIX;
+		TextStyle style = STYLE_FX80;
 		std::string typedName;
 		HWND ownerWindow = NULL;	// owner of the Windows print dialog
 	};

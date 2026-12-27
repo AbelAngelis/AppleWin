@@ -13,7 +13,7 @@ namespace Printer
 {
 	// The values are saved in the settings: only add new ones at the end
 	enum PaperType { PAPER_LETTER = 0, PAPER_A4, PAPER_A5, PAPER_A3, PAPER_A2, PAPER_A1, PAPER_A0, PAPER_LEGAL, PAPER_FANFOLD, PAPER_NUM };	// New sizes go at the end: settings store the number
-	enum TextStyle { STYLE_DOTMATRIX = 0, STYLE_WINFONT = 1 };
+	enum TextStyle { STYLE_FX80 = 0, STYLE_WINFONT = 1, STYLE_APPLE40 = 2, STYLE_APPLE80 = 3, STYLE_NUM };
 	enum PrinterModel { PRINTER_FX80 = 0, PRINTER_FX100 = 1, PRINTER_NUM };	// FX-100: FX-80 with a 13.6" carriage
 
 	struct PaperSize
@@ -69,7 +69,8 @@ namespace Printer
 	struct RenderOptions
 	{
 		PaperType paper = PAPER_LETTER;
-		TextStyle style = STYLE_DOTMATRIX;
+		TextStyle style = STYLE_FX80;
+		std::string fontName;		// STYLE_WINFONT: Windows font (empty = Courier New)
 		PrinterModel model = PRINTER_FX80;
 		bool eightBit = false;		// false: strip bit 7 from every byte (Apple II compatible)
 	};

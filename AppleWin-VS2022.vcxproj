@@ -108,6 +108,7 @@
     <ClInclude Include="source\NTSC_CharSet.h" />
     <ClInclude Include="source\ParallelPrinter.h" />
     <ClInclude Include="source\Printer\EpsonPrinter.h" />
+    <ClInclude Include="source\Printer\FX80Font.h" />
     <ClInclude Include="source\Printer\PrintOutput.h" />
     <ClInclude Include="source\Printer\PrintSettings.h" />
     <ClInclude Include="source\Printer\PrinterDialogs.h" />

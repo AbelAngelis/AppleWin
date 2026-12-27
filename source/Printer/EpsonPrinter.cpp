@@ -30,10 +30,13 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 #include "StdAfx.h"
 
 #include "EpsonPrinter.h"
+#include "FX80Font.h"
+
+#include "../NTSC_CharSet.h"
 
 #include <cmath>
+#include <algorithm>
 #include <map>
-#include <mutex>
 
 namespace Printer
 {
@@ -139,119 +142,6 @@ HDC Page::GetDC()
 }
 
 //===========================================================================
-// Dot-matrix character generator
-//
-// Glyphs are derived at run time from a Windows monospaced font, sampled onto the
-// FX-80 character grid: 12 columns of 1/120" (one pica cell) x 9 rows of 1/72" (the
-// 9 pins). Rows 0-6 hold capitals, rows 7-8 descenders. As on the real printer,
-// horizontally adjacent dots in the same row are not allowed.
-
-namespace
-{
-	const int GLYPH_COLS = 12;
-	const int GLYPH_ROWS = 9;
-
-	struct Glyph
-	{
-		WORD rows[GLYPH_ROWS];	// bit c (0 = leftmost) set = dot
-	};
-
-	class DotFont
-	{
-	public:
-		static const DotFont& Get()
-		{
-			static DotFont font;
-			return font;
-		}
-		const Glyph& operator[](BYTE c) const
-		{
-			if (c < 32 || c > 126) c = '?';
-			return m_glyphs[c - 32];
-		}
-
-	private:
-		DotFont()
-		{
-			memset(m_glyphs, 0, sizeof(m_glyphs));
-
-			const int CELL_W = 12;	// render pixels per column
-			const int CELL_H = 20;	// render pixels per row (keeps the 120:72 aspect)
-			const int W = GLYPH_COLS * CELL_W;
-			const int H = GLYPH_ROWS * CELL_H;
-			const int BASELINE = 7 * CELL_H;
-
-			BITMAPINFO bmi = {0};
-			bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-			bmi.bmiHeader.biWidth = W;
-			bmi.bmiHeader.biHeight = -H;
-			bmi.bmiHeader.biPlanes = 1;
-			bmi.bmiHeader.biBitCount = 32;
-			bmi.bmiHeader.biCompression = BI_RGB;
-			void* pv = NULL;
-			HBITMAP hbm = CreateDIBSection(NULL, &bmi, DIB_RGB_COLORS, &pv, NULL, 0);
-			if (!hbm || !pv)
-				return;
-			DWORD* px = (DWORD*)pv;
-			HDC hdc = CreateCompatibleDC(NULL);
-			HGDIOBJ oldBmp = SelectObject(hdc, hbm);
-
-			LOGFONTA lf = {0};
-			lf.lfHeight = -(LONG)(7 * CELL_H / 0.60);	// cap height ~ 7 rows
-			lf.lfWidth = (LONG)(CELL_W * 10.5);			// glyph slightly narrower than the cell
-			lf.lfWeight = FW_BOLD;
-			lf.lfCharSet = ANSI_CHARSET;
-			lf.lfQuality = ANTIALIASED_QUALITY;
-			lf.lfPitchAndFamily = FIXED_PITCH | FF_MODERN;
-			strcpy_s(lf.lfFaceName, "Courier New");
-			HFONT hFont = CreateFontIndirectA(&lf);
-			HGDIOBJ oldFont = SelectObject(hdc, hFont);
-			SetBkMode(hdc, TRANSPARENT);
-			SetTextColor(hdc, RGB(255, 255, 255));
-			SetTextAlign(hdc, TA_LEFT | TA_BASELINE);
-
-			for (int c = 32; c <= 126; c++)
-			{
-				memset(px, 0, (size_t)W * H * 4);
-				char ch = (char)c;
-				SIZE sz = {0};
-				GetTextExtentPoint32A(hdc, &ch, 1, &sz);
-				int x = (W - CELL_W - sz.cx) / 2;	// centre in the 11 printable columns
-				TextOutA(hdc, x, BASELINE, &ch, 1);
-				GdiFlush();
-
-				Glyph& g = m_glyphs[c - 32];
-				for (int r = 0; r < GLYPH_ROWS; r++)
-				{
-					WORD bitsRow = 0;
-					for (int col = 0; col < GLYPH_COLS - 1; col++)
-					{
-						unsigned sum = 0;
-						for (int yy = r * CELL_H; yy < (r + 1) * CELL_H; yy++)
-							for (int xx = col * CELL_W; xx < (col + 1) * CELL_W; xx++)
-								sum += px[yy * W + xx] & 0xFF;
-						const double coverage = sum / (255.0 * CELL_W * CELL_H);
-						if (coverage > 0.38 && !(bitsRow & (1 << (col - 1 < 0 ? 15 : col - 1))))
-							bitsRow |= (WORD)(1 << col);
-					}
-					g.rows[r] = bitsRow;
-				}
-			}
-
-			SelectObject(hdc, oldFont);
-			DeleteObject(hFont);
-			SelectObject(hdc, oldBmp);
-			DeleteDC(hdc);
-			DeleteObject(hbm);
-		}
-
-		Glyph m_glyphs[95];
-	};
-
-	std::mutex g_dotFontMutex;
-}
-
-//===========================================================================
 // Interpreter
 
 namespace
@@ -276,32 +166,47 @@ namespace
 			m_result.dpi = RASTER_DPI;
 			m_result.paper = paper;
 			m_result.model = opts.model;
-			ResetPrinter();
-			m_formTop = 0;
-			m_vpos = 0;
 		}
 
 		void Run(const std::vector<BYTE>& data)
 		{
-			// Auto line feed: if the job never sends LF, treat each CR as CR+LF
-			m_autoLF = true;
-			for (BYTE b : data)
-				if ((b & 0x7F) == 0x0A) { m_autoLF = false; break; }
-
 			m_data = &data;
+
+			// Auto line feed: if the job never sends LF, treat each CR as CR+LF. The first pass draws
+			// nothing: it only finds the real LFs (0x0A may also be a command parameter or graphics data)
+			m_drawing = false;
+			m_autoLF = false;
+			Interpret();
+
+			m_drawing = true;
+			m_autoLF = !m_foundLF;
+			Interpret();
+			Finish();
+		}
+
+	private:
+		void Interpret()
+		{
+			ResetPrinter();
+			m_formTop = 0;
+			m_vpos = 0;
+			m_textLine.clear();
+			m_textCR = false;
+			m_result.text.clear();
+
 			m_pos = 0;
-			while (m_pos < data.size())
+			while (HasData())
 			{
 				const BYTE b = Next(false);
 				Process(b);
 			}
 			FlushTextLine(false);
-			Finish();
 		}
 
-	private:
 		static constexpr double CARRIAGE_WIDTH = 8.0;			// 80 columns at 10 cpi
 		static constexpr double CARRIAGE_WIDTH_FX100 = 13.6;	// 136 columns at 10 cpi
+		static constexpr double APPLE40_HEIGHT = 1.0 / 8.0;		// same proportions as the 40 column screen
+		static constexpr double APPLE80_HEIGHT = 1.0 / 6.0;		// taller and narrower: fills the line, as on the 80 column screen
 
 		// --- input -----------------------------------------------------------
 
@@ -400,6 +305,9 @@ namespace
 				}
 				return;
 			case 0x0A:	// LF
+				m_foundLF = true;
+				LineFeed();
+				return;
 			case 0x0B:	// VT (treated as LF)
 				LineFeed();
 				return;
@@ -512,7 +420,14 @@ namespace
 					m_formTop = m_vpos;
 				}
 				break;
-			case 'l': m_leftMargin = (Next(true) & 0x7F) / MarginCpi(); if (m_leftMargin >= m_carriageW) m_leftMargin = 0; break;
+			case 'l':
+				{
+					const bool atLineStart = m_hpos <= m_leftMargin + 1e-6;
+					m_leftMargin = (Next(true) & 0x7F) / MarginCpi();
+					if (m_leftMargin >= m_carriageW) m_leftMargin = 0;
+					if (atLineStart) m_hpos = m_leftMargin;	// takes effect on this line
+				}
+				break;
 			case 'Q':
 				{
 					m_rightMargin = NextRightMargin() / MarginCpi();
@@ -593,32 +508,34 @@ namespace
 			m_textLine.push_back((char)c);
 
 			const double x = m_leftOffset + m_hpos;
-			if (m_opts.style == STYLE_WINFONT)
-				DrawCharFont(c, x, m_vpos, cw);
-			else
-				DrawCharDots(c, x, m_vpos, cw);
+			if (m_drawing)
+			{
+				switch (m_opts.style)
+				{
+				case STYLE_WINFONT:	DrawCharFont(c, x, m_vpos, cw); break;
+				case STYLE_APPLE40:	DrawCharApple(c, x, m_vpos, cw, APPLE40_HEIGHT); break;
+				case STYLE_APPLE80:	DrawCharApple(c, x, m_vpos, cw, APPLE80_HEIGHT); break;
+				default:			DrawCharDots(c, x, m_vpos, cw); break;
+				}
+			}
 
 			m_hpos += cw;
 		}
 
 		void DrawCharDots(BYTE c, double x, double y, double cw)
 		{
-			const Glyph* g;
-			{
-				std::lock_guard<std::mutex> lock(g_dotFontMutex);
-				g = &DotFont::Get()[c];
-			}
+			// The FX-80 has its own dot patterns for italics
+			const Glyph& g = (m_italic ? g_fx80Italic : g_fx80Regular)[c - 32];
 			const double colPitch = cw / GLYPH_COLS;
 			for (int r = 0; r < GLYPH_ROWS; r++)
 			{
-				const double italicShift = m_italic ? (6 - r) * (1.0 / 240.0) : 0.0;
-				WORD bits = g->rows[r];
+				WORD bits = g.rows[r];
 				if (m_underline && r == GLYPH_ROWS - 1)
 					bits = 0x0FFF;
 				for (int col = 0; col < GLYPH_COLS; col++)
 				{
 					if (!(bits & (1 << col))) continue;
-					const double dx = x + col * colPitch + italicShift;
+					const double dx = x + col * colPitch;
 					const double dy = y + r / 72.0;
 					DrawDot(dx, dy);
 					if (m_expanded || m_expandedOneLine)
@@ -631,6 +548,33 @@ namespace
 			}
 		}
 
+		// Characters of the Apple //e screen: 7x8 dots of the video ROM. The cell keeps the width of the
+		// printer character, so the columns do not change; only the height differs from 40 to 80 columns.
+		void DrawCharApple(BYTE c, double x, double y, double cw, double height)
+		{
+			const int COLS = 7, ROWS = 8;
+			const unsigned char* rows = csbits_enhanced2e[0][c | 0x80];	// normal (not inverse) characters; bit 0 = leftmost dot
+			height = (std::min)(height, (std::max)(m_lineSpacing, 0.1));	// lines closer together: do not overlap
+			const double dotW = cw / COLS;
+			const double dotH = height / ROWS;
+
+			for (int r = 0; r < ROWS; r++)
+			{
+				const double y0 = y + r * dotH;
+				const double shift = m_italic ? (ROWS / 2 - r) * dotW / 4 : 0.0;
+				for (int col = 0; col < COLS; col++)
+				{
+					if (!(rows[r] & (1 << col))) continue;
+					const double x0 = x + col * dotW + shift;
+					const double bold = m_emphasized ? dotW / 2 : (m_doubleStrike ? dotW / 3 : 0.0);
+					const double strike = m_doubleStrike ? dotH / 3 : 0.0;
+					FillInk(x0, y0, x0 + dotW + bold, y0 + dotH + strike);
+				}
+			}
+			if (m_underline)
+				FillInk(x, y + 7.25 * dotH, x + cw, y + 7.75 * dotH);
+		}
+
 		void DrawCharFont(BYTE c, double x, double y, double cw)
 		{
 			// Baseline at the bottom of pin 7
@@ -641,15 +585,25 @@ namespace
 			if (!page) return;
 
 			const int cellPx = (int)std::lround(cw * RASTER_DPI);
-			HFONT hFont = GetFont(cellPx);
 			HDC hdc = page->GetDC();
-			HGDIOBJ old = SelectObject(hdc, hFont);
+			char ch = (char)c;
+			int fontWidth = GetFontWidth(hdc, cellPx);
+			HGDIOBJ old = SelectObject(hdc, GetFont(fontWidth));
+			SIZE size = {0};
+			GetTextExtentPoint32A(hdc, &ch, 1, &size);
+			if (size.cx > cellPx)
+			{
+				// Wide character of a proportional font (M, W): narrow it to fit its column
+				fontWidth = (std::max)(1, fontWidth * cellPx / (int)size.cx);
+				SelectObject(hdc, GetFont(fontWidth));
+				GetTextExtentPoint32A(hdc, &ch, 1, &size);
+			}
 			const int px = (int)std::lround(x * RASTER_DPI);
 			const int py = (int)std::lround(absPx) - pageIdx * m_pagePxH;
-			char ch = (char)c;
-			TextOutA(hdc, px, py, &ch, 1);
+			const int cx = px + (cellPx - (int)size.cx) / 2;	// centred in the column
+			TextOutA(hdc, cx, py, &ch, 1);
 			if (m_emphasized || m_doubleStrike)
-				TextOutA(hdc, px + 1, py, &ch, 1);
+				TextOutA(hdc, cx + 1, py, &ch, 1);
 			SelectObject(hdc, old);
 			if (m_underline)
 			{
@@ -662,22 +616,58 @@ namespace
 				page->MarkInk();
 		}
 
-		HFONT GetFont(int cellPx)
+		// Average character width to ask for, so that the font fills columns of cellPx
+		int GetFontWidth(HDC hdc, int cellPx)
 		{
-			const int key = cellPx * 8 + (m_italic ? 1 : 0) + ((m_emphasized || m_doubleStrike) ? 4 : 0);
+			if (m_fontNaturalWidth == 0)
+			{
+				// Capitals up to 7 pins high: taller ones would be cut at the top of the page
+				HGDIOBJ old = SelectObject(hdc, GetFont(0));
+				GLYPHMETRICS gm = {0};
+				const MAT2 identity = { {0, 1}, {0, 0}, {0, 0}, {0, 1} };
+				const int capHeight = (int)std::lround(7.0 / 72.0 * RASTER_DPI);
+				if (GetGlyphOutlineA(hdc, 'H', GGO_METRICS, &gm, 0, NULL, &identity) != GDI_ERROR && gm.gmptGlyphOrigin.y > capHeight)
+				{
+					m_fontHeight = m_fontHeight * capHeight / gm.gmptGlyphOrigin.y;
+					SelectObject(hdc, old);
+					DeleteFonts();
+					old = SelectObject(hdc, GetFont(0));
+				}
+				TEXTMETRICA tm = {0};
+				GetTextMetricsA(hdc, &tm);
+				SelectObject(hdc, old);
+				m_fontNaturalWidth = (std::max)(1, (int)tm.tmAveCharWidth);
+				m_fontFixedPitch = (tm.tmPitchAndFamily & TMPF_FIXED_PITCH) == 0;	// (sic) the bit is set for variable pitch
+			}
+			if (m_fontFixedPitch)
+				return (int)std::lround(cellPx * 0.98);
+			// Proportional: keep the proportions of the font at 10 cpi
+			return (std::max)(1, (int)std::lround(m_fontNaturalWidth * cellPx / (RASTER_DPI / 10.0)));
+		}
+
+		void DeleteFonts()
+		{
+			for (auto& f : m_fonts)
+				DeleteObject(f.second);
+			m_fonts.clear();
+		}
+
+		HFONT GetFont(int width)
+		{
+			const int key = width * 8 + (m_italic ? 1 : 0) + ((m_emphasized || m_doubleStrike) ? 4 : 0);
 			auto it = m_fonts.find(key);
 			if (it != m_fonts.end())
 				return it->second;
 
 			LOGFONTA lf = {0};
-			lf.lfHeight = -(LONG)std::lround((7.0 / 72.0) / 0.60 * RASTER_DPI);	// cap height ~ 7 pins
-			lf.lfWidth = (LONG)std::lround(cellPx * 0.98);
+			lf.lfHeight = -m_fontHeight;
+			lf.lfWidth = width;		// 0 = natural width
 			lf.lfWeight = (m_emphasized || m_doubleStrike) ? FW_BOLD : FW_NORMAL;
 			lf.lfItalic = m_italic;
 			lf.lfCharSet = ANSI_CHARSET;
 			lf.lfQuality = NONANTIALIASED_QUALITY;
-			lf.lfPitchAndFamily = FIXED_PITCH | FF_MODERN;
-			strcpy_s(lf.lfFaceName, "Courier New");
+			lf.lfPitchAndFamily = FIXED_PITCH | FF_MODERN;	// only used if the font is not installed
+			strncpy_s(lf.lfFaceName, m_opts.fontName.empty() ? "Courier New" : m_opts.fontName.c_str(), _TRUNCATE);
 			HFONT h = CreateFontIndirectA(&lf);
 			m_fonts[key] = h;
 			return h;
@@ -765,6 +755,7 @@ namespace
 		// Draw a pin dot (1/72" diameter) centred horizontally at x, top at y (inches)
 		void DrawDot(double xIn, double yIn)
 		{
+			if (!m_drawing) return;
 			static const char* const DOT[5] = { ".XXX.", "XXXXX", "XXXXX", "XXXXX", ".XXX." };
 			const int cx = (int)std::lround(xIn * RASTER_DPI) - 2;
 			const int cy = (int)std::lround(yIn * RASTER_DPI);
@@ -782,12 +773,28 @@ namespace
 			}
 		}
 
+		// Fill a rectangle (inches)
+		void FillInk(double x0In, double y0In, double x1In, double y1In)
+		{
+			const int x0 = (int)std::lround(x0In * RASTER_DPI);
+			const int x1 = (int)std::lround(x1In * RASTER_DPI);
+			const int y0 = (std::max)(0, (int)std::lround(y0In * RASTER_DPI));
+			const int y1 = (int)std::lround(y1In * RASTER_DPI);
+			if (x1 <= 0 || x0 >= m_pagePxW) return;
+			for (int absY = y0; absY < y1; absY++)
+			{
+				const int pageIdx = absY / m_pagePxH;
+				Page* page = GetPage(pageIdx);
+				if (!page) return;
+				for (int x = x0; x < x1; x++)
+					page->SetPixel(x, absY - pageIdx * m_pagePxH);
+			}
+		}
+
 		void Finish()
 		{
 			GdiFlush();
-			for (auto& f : m_fonts)
-				DeleteObject(f.second);
-			m_fonts.clear();
+			DeleteFonts();
 			// Drop trailing blank pages
 			while (!m_result.pages.empty() && m_result.pages.back()->IsBlank())
 				m_result.pages.pop_back();
@@ -804,6 +811,8 @@ namespace
 		const std::vector<BYTE>* m_data = NULL;
 		size_t m_pos = 0;
 		bool m_autoLF = false;
+		bool m_foundLF = false;		// the job sends its own LFs
+		bool m_drawing = false;		// false: first pass, nothing is drawn
 
 		double m_paperW, m_paperH;
 		int m_pagePxW, m_pagePxH;
@@ -823,6 +832,9 @@ namespace
 		std::string m_textLine;
 		bool m_textCR = false;
 		std::map<int, HFONT> m_fonts;
+		int m_fontHeight = (int)(7.0 / 72.0 / 0.60 * RASTER_DPI + 0.5);	// Courier New: capitals ~ 7 pins high
+		int m_fontNaturalWidth = 0;		// average width of the Windows font; 0 = not measured yet
+		bool m_fontFixedPitch = true;
 	};
 }
 

@@ -34,6 +34,7 @@ namespace Printer
 		int styleMode;			// ChoiceMode
 		int styleDefault;		// TextStyle
 		int styleLast;			// TextStyle
+		std::string windowsFont;		// font of STYLE_WINFONT
 
 		// Files
 		std::string folder;

@@ -775,6 +775,7 @@ bool ProcessJob(const PrintJob& job, std::string& error, std::vector<std::string
 	RenderOptions opts;
 	opts.paper = job.paper;
 	opts.style = job.style;
+	opts.fontName = s.windowsFont;
 	opts.model = (PrinterModel)s.printerModel;
 	opts.eightBit = s.eightBit;
 

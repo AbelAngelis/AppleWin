@@ -456,6 +456,9 @@
     <ClInclude Include="source\Printer\EpsonPrinter.h">
       <Filter>Source Files\Emulator</Filter>
     </ClInclude>
+    <ClInclude Include="source\Printer\FX80Font.h">
+      <Filter>Source Files\Emulator</Filter>
+    </ClInclude>
     <ClInclude Include="source\Printer\PrintOutput.h">
       <Filter>Source Files\Emulator</Filter>
     </ClInclude>
