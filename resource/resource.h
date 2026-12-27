@@ -108,6 +108,7 @@
 #define IDC_JOYMAP_HELP                 1225
 #define IDC_PRINTER_8BIT_DATA           1226
 #define IDC_SAVESTATE_FOLDER_OPEN       1227
+#define IDC_SAVESTATE_FOLDER_RESET      1231
 #define IDC_PRT_MODEL                   1228
 #define IDC_PRT_STYLE_FONT              1229
 #define IDC_PRT_STYLE_CHOOSE            1230
@@ -330,7 +331,7 @@
 #define _APS_NO_MFC                     1
 #define _APS_NEXT_RESOURCE_VALUE        181
 #define _APS_NEXT_COMMAND_VALUE         40055
-#define _APS_NEXT_CONTROL_VALUE         1231
+#define _APS_NEXT_CONTROL_VALUE         1232
 #define _APS_NEXT_SYMED_VALUE           101
 #endif
 #endif

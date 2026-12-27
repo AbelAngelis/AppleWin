@@ -75,6 +75,7 @@ void CPropertySheet::Init()
 
 	m_PropertySheetHelper.ResetPageMask();
 	m_PropertySheetHelper.SaveCurrentConfig();
+	m_PageAdvanced.LoadSaveStateOptions();
 
 	INT_PTR nRes = PropertySheetW(&PropSheetHeader);	// Result: 0=Cancel, 1=OK
 }
@@ -130,4 +131,6 @@ void CPropertySheet::ApplyConfigAfterClose(UINT bmPages)
 
 	if (bmPages & (1 << PG_ADVANCED))
 		m_PageAdvanced.ApplyConfigAfterClose();
+	else
+		m_PageAdvanced.ApplySaveStateOptions();	// "Reset all to Default" also changes them when the Advanced page was not opened
 }

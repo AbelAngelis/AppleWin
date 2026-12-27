@@ -110,6 +110,9 @@ INT_PTR CPageAdvanced::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, L
 		case IDC_SAVESTATE_FOLDER_BROWSE:
 			BrowseSaveStateFolder(hWnd);
 			break;
+		case IDC_SAVESTATE_FOLDER_RESET:
+			SetDlgItemTextA(hWnd, IDC_SAVESTATE_FOLDER, SaveStateOptions::GetDefaultFolder().c_str());
+			break;
 		case IDC_SAVESTATE_FOLDER_OPEN:
 			OpenSaveStateFolder(hWnd);
 			break;
@@ -178,9 +181,13 @@ INT_PTR CPageAdvanced::DlgProcInternal(HWND hWnd, UINT message, WPARAM wparam, L
 		break;
 
 	case WM_INITDIALOG:
-		m_saveStateOptions = SaveStateOptions_Load();
+		m_hWndPage = hWnd;
 		SendDlgItemMessage(hWnd, IDC_SAVESTATE_TYPEDNAME, EM_LIMITTEXT, 100, 0);
 		InitOptions(hWnd);
+		break;
+
+	case WM_DESTROY:
+		m_hWndPage = NULL;
 		break;
 	}
 
@@ -247,6 +254,9 @@ void CPageAdvanced::OpenSaveStateFolder(HWND hWnd)
 	if (folder.empty())
 		folder = g_sCurrentDir;
 
+	if (_stricmp(folder.c_str(), SaveStateOptions::GetDefaultFolder().c_str()) == 0)
+		SHCreateDirectoryExA(NULL, folder.c_str(), NULL);	// not there until the first save
+
 	const DWORD attr = GetFileAttributesA(folder.c_str());
 	if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY))
 	{
@@ -312,7 +322,7 @@ void CPageAdvanced::ApplyConfigAfterClose()
 	}
 
 	RegSaveString(REG_CONFIG, REGVALUE_CIDERPRESSLOC, true, m_PropertySheetHelper.GetConfigNew().m_ciderPressPathname);
-	SaveStateOptions_Save(m_saveStateOptions);
+	ApplySaveStateOptions();
 
 	SetSaveStateOnExit(m_PropertySheetHelper.GetConfigNew().m_saveStateOnExit);
 	REGSAVE(REGVALUE_SAVE_STATE_ON_EXIT, m_PropertySheetHelper.GetConfigNew().m_saveStateOnExit);
@@ -419,8 +429,23 @@ bool CPageAdvanced::IsOkToBenchmark(HWND hWnd, const bool bConfigChanged)
 	return true;
 }
 
+void CPageAdvanced::LoadSaveStateOptions()
+{
+	m_saveStateOptions = SaveStateOptions_Load();
+}
+
+void CPageAdvanced::ApplySaveStateOptions()
+{
+	if (!(m_saveStateOptions == SaveStateOptions_Load()))
+		SaveStateOptions_Save(m_saveStateOptions);
+}
+
 void CPageAdvanced::ResetToDefault()
 {
+	m_saveStateOptions = SaveStateOptions::GetDefaults();
+	if (m_hWndPage)
+		InitSaveStateOptions(m_hWndPage);	// DlgOK() reads the controls, even if this page is not shown again
+
 	m_PropertySheetHelper.GetConfigNew().m_saveStateOnExit = kSaveStateOnExit_Default;
 	m_PropertySheetHelper.GetConfigNew().m_enableTheFreezesF8Rom = kTheFreezesF8Rom_Default;
 	m_PropertySheetHelper.GetConfigNew().m_gameIOConnectorType = DT_DEFAULT;

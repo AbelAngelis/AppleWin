@@ -12,7 +12,9 @@ struct SaveStateOptions
 	std::string typedName;
 	bool numbering;			// name_001, name_002...
 
-	SaveStateOptions() : nameMode(SS_NAME_DISK1), numbering(false) {}
+	SaveStateOptions() : nameMode(SS_NAME_DISK1), numbering(true) {}
+	static std::string GetDefaultFolder();	// "SaveStates", next to the executable
+	static SaveStateOptions GetDefaults();
 	bool operator== (const SaveStateOptions& o) const
 	{
 		return folder == o.folder && nameMode == o.nameMode && typedName == o.typedName && numbering == o.numbering;

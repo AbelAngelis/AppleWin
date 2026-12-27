@@ -272,18 +272,37 @@ bool CPropertySheetHelper::SaveStateSelectImage(HWND hWindow, const char* pszTit
 #define REGVALUE_SAVESTATE_NUMBERING	"Save State Numbering"
 #define REGVALUE_SAVESTATE_LASTSAVED	"Save State Last Saved"	// for F12 (inserting a disk changes the current name)
 
-SaveStateOptions SaveStateOptions_Load()
+// The default folder is stored as just this name, so that it always stays next to the executable
+static const char kSaveStateDefaultFolder[] = "SaveStates";
+
+std::string SaveStateOptions::GetDefaultFolder()
+{
+	return g_sProgramDir + kSaveStateDefaultFolder;
+}
+
+SaveStateOptions SaveStateOptions::GetDefaults()
 {
 	SaveStateOptions options;
+	options.folder = GetDefaultFolder();
+	return options;
+}
+
+SaveStateOptions SaveStateOptions_Load()
+{
+	SaveStateOptions options = SaveStateOptions::GetDefaults();
 	char buf[MAX_PATH];
+	uint32_t value = 0;
+	if (!RegLoadValue(REG_CONFIG, REGVALUE_SAVESTATE_NAMEMODE, true, &value))
+		return options;		// Never saved: use the defaults
+	if (value < SS_NAME_NUM)
+		options.nameMode = value;
+
 	RegLoadString(REG_CONFIG, REGVALUE_SAVESTATE_FOLDER, true, buf, MAX_PATH, "");
-	options.folder = buf;
+	if (strcmp(buf, kSaveStateDefaultFolder) != 0)
+		options.folder = buf;
 	RegLoadString(REG_CONFIG, REGVALUE_SAVESTATE_TYPEDNAME, true, buf, MAX_PATH, "");
 	options.typedName = buf;
 
-	uint32_t value = 0;
-	if (RegLoadValue(REG_CONFIG, REGVALUE_SAVESTATE_NAMEMODE, true, &value) && value < SS_NAME_NUM)
-		options.nameMode = value;
 	if (RegLoadValue(REG_CONFIG, REGVALUE_SAVESTATE_NUMBERING, true, &value))
 		options.numbering = value != 0;
 	return options;
@@ -291,7 +310,8 @@ SaveStateOptions SaveStateOptions_Load()
 
 void SaveStateOptions_Save(const SaveStateOptions& options)
 {
-	RegSaveString(REG_CONFIG, REGVALUE_SAVESTATE_FOLDER, true, options.folder);
+	const bool isDefaultFolder = _stricmp(options.folder.c_str(), SaveStateOptions::GetDefaultFolder().c_str()) == 0;
+	RegSaveString(REG_CONFIG, REGVALUE_SAVESTATE_FOLDER, true, isDefaultFolder ? kSaveStateDefaultFolder : options.folder);
 	RegSaveValue(REG_CONFIG, REGVALUE_SAVESTATE_NAMEMODE, true, options.nameMode);
 	RegSaveString(REG_CONFIG, REGVALUE_SAVESTATE_TYPEDNAME, true, options.typedName);
 	RegSaveValue(REG_CONFIG, REGVALUE_SAVESTATE_NUMBERING, true, options.numbering);
@@ -438,6 +458,8 @@ bool CPropertySheetHelper::SaveStateWithOptions(HWND hWindow, bool silent)
 	}
 	name += ".aws.yaml";
 
+	SHCreateDirectoryExA(NULL, folder.c_str(), NULL);	// the folder may not exist yet
+
 	if (!silent)
 	{
 		if (!SaveStateSelectImage(hWindow, "Select Save State file", true, folder, name))
@@ -446,7 +468,6 @@ bool CPropertySheetHelper::SaveStateWithOptions(HWND hWindow, bool silent)
 	}
 	else
 	{
-		SHCreateDirectoryExA(NULL, folder.c_str(), NULL);	// the folder may not exist yet
 		Snapshot_SetFilename(name, folder);
 		RegSaveString(REG_CONFIG, REGVALUE_SAVESTATE_FILENAME, true, Snapshot_GetPathname());
 	}

@@ -13,7 +13,8 @@ public:
 	CPageAdvanced(CPropertySheetHelper& PropertySheetHelper) :
 		m_Page(PG_ADVANCED),
 		m_PropertySheetHelper(PropertySheetHelper),
-		m_uTheFreezesF8Rom(kTheFreezesF8Rom_Default)
+		m_uTheFreezesF8Rom(kTheFreezesF8Rom_Default),
+		m_hWndPage(NULL)
 	{
 		CPageAdvanced::ms_this = this;
 	}
@@ -26,6 +27,9 @@ public:
 
 	virtual void ApplyConfigAfterClose();	// IPropertySheetPage
 	virtual void ResetToDefault();			// IPropertySheetPage
+
+	void LoadSaveStateOptions();			// Before the property sheet opens
+	void ApplySaveStateOptions();			// After it closes with OK
 
 protected:
 	// IPropertySheetPage
@@ -57,4 +61,5 @@ private:
 	const PAGETYPE m_Page;
 	CPropertySheetHelper& m_PropertySheetHelper;
 	UINT m_uTheFreezesF8Rom;
+	HWND m_hWndPage;	// NULL: the page has not been created
 };
